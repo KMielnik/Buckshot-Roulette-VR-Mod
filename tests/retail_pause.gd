@@ -22,10 +22,16 @@ func tracker(hand: StringName) -> XRPositionalTracker:
 	t.set_pose(&"grip", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	return t
 
-func select(row: int) -> void:
+func capture(label: String) -> void:
+	var directory := OS.get_environment("BUCKSHOT_VR_QA_CAPTURE_DIR")
+	if directory.is_empty() or DisplayServer.get_name() == "headless": return
+	for i in 2: await RenderingServer.frame_post_draw
+	mod.pause_menu.surface.get_texture().get_image().save_png(directory.path_join(label + ".png"))
+
+func select(row: int, side := 1) -> void:
 	var menu = mod.pause_menu
 	var ray: Transform3D = menu.global_transform.orthonormalized()
-	ray.origin = menu.to_global(Vector3(0,menu.rows[row].position.y,.4))
+	ray.origin = menu.to_global(Vector3(.114 if side < 0 else .414,menu.row_y(row),.4))
 	var glove = mod.rig.get_node("RightGlove")
 	glove.global_transform = ray * glove.index_ray.affine_inverse()
 	for key in [false,true,false]:
@@ -70,27 +76,37 @@ func _run() -> void:
 	mod.pause_menu.update(true)
 	check(mod.pause_menu.opened, "held menu button after focus loss cannot close the panel")
 	left.set_input(&"menu_button",false)
+	await capture("paused")
 	select(1)
-	check(mod.pause_menu.options, "right pointer opens Options")
+	check(mod.prefs.values.full,"play style selects Full")
+	select(1,-1)
+	check(not mod.prefs.values.full,"play style returns to Pointer")
+	select(2)
+	check(mod.pause_menu.page == "Options", "right pointer opens Options")
+	await capture("options")
 	var volume := AudioServer.get_bus_volume_db(0)
 	AudioServer.set_bus_volume_db(0,linear_to_db(.6))
+	select(0,-1)
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(0))-.5)<.001, "left volume arrow changes the master bus")
 	select(0)
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(0))-.5)<.001, "session volume down changes the master bus")
-	select(1)
-	check(absf(db_to_linear(AudioServer.get_bus_volume_db(0))-.6)<.001, "session volume up changes the master bus")
+	check(absf(db_to_linear(AudioServer.get_bus_volume_db(0))-.6)<.001, "right volume arrow changes the master bus")
 	AudioServer.set_bus_volume_db(0,volume)
-	select(3)
+	select(1)
 	select(0)
 	select(1)
 	check(mod.prefs.values.height == 2 and mod.prefs.values.reach == 2, "seat adjustments via pointer")
 	var desk: Transform3D = mod.view_station.desk
 	var offset: Vector3 = desk.affine_inverse() * mod.prefs.seat(desk,mod.view_station.units).origin
 	check(offset.y > 0 and offset.z < 0, "positive reach moves closer and height raises eye")
+	await capture("seat")
 	select(3)
 	select(4)
-	select(4)
-	select(0)
 	select(2)
+	select(1)
+	check(mod.prefs.values.turn_rate == 80, "smooth turning speed increases")
+	await capture("movement")
+	select(0)
+	select(3)
 	check(mod.prefs.values.turn == 1 and mod.prefs.values.fade, "snap and comfort cuts toggle")
 	var head := mod.rig.get_node("Head") as XRCamera3D
 	mod._turn(0,.01,head)
@@ -100,19 +116,23 @@ func _run() -> void:
 	mod._turn(0,.01,head)
 	mod._turn(-1,.01,head)
 	check(is_zero_approx(mod.stick_yaw), "neutral re-arms a snap")
-	select(3)
-	select(5)
-	mod.pause_menu.press_direction = -1
-	mod.pause_menu._activate(0)
-	check(is_equal_approx(mod.haptics.impacts,.9) and mod.haptics.actions == 1, "impact adjustment is independent")
-	select(2)
-	select(6)
-	select(0)
-	select(1)
-	select(2)
-	select(3)
 	select(4)
-	check(mod.prefs.values.text == 110 and not mod.prefs.values.beam and not mod.prefs.values.dust, "display toggles and text scaling")
+	select(3)
+	select(0,-1)
+	check(is_equal_approx(mod.haptics.impacts,.9) and mod.haptics.actions == 1, "impact adjustment is independent")
+	await capture("haptics")
+	select(2)
+	select(4)
+	select(0)
+	select(1,-1)
+	select(2,-1)
+	select(3,-1)
+	check(mod.prefs.values.text == 110 and not mod.prefs.values.beam and not mod.prefs.values.dust and not mod.prefs.values.glow, "display toggles and text scaling")
+	select(4)
+	select(5)
+	select(2,-1)
+	select(3)
+	await capture("controls")
 	check(not mod.world_pointer.near_input.enabled_touch and mod.world_pointer.assist, "touch and assistance are independent")
 	var fresh = mod.Preferences.new()
 	fresh.restore()
@@ -120,17 +140,19 @@ func _run() -> void:
 	mod.prefs.values = mod.prefs.DEFAULTS.duplicate()
 	mod.prefs.save()
 	mod._settings("")
-	select(5)
-	select(2)
+	select(4)
+	select(6)
 	head.position = Vector3(1,.4,.1)
 	head.basis = Basis(Vector3.UP,.23)
-	select(4)
+	select(3)
 	check(mod.calibration.is_equal_approx(head.transform) and not mod.pause_menu.opened, "Recenter now aligns the current head and resumes")
 	check(not get_tree().paused and is_equal_approx(Engine.time_scale,.85), "Resume restores native running state and prior speed")
 	Engine.time_scale = 1.0
 	toggle(&"primary_click")
 	check(mod.pause_menu.opened, "Index-profile left stick click is a usable runtime-menu fallback")
-	select(2)
+	select(4)
+	check(mod.pause_menu.page == "Main menu" and mod.pause_menu.opened,"leaving a run requires confirmation")
+	select(1)
 	for i in 150:
 		await get_tree().process_frame
 		if get_tree().current_scene != null and get_tree().current_scene.scene_file_path == mod.MENU: break
@@ -144,4 +166,6 @@ func _run() -> void:
 	check(mod.pause_menu.opened, "pause available after returning to the game")
 	print("PAUSE_QA failures=", failures)
 	if failures > 0: get_tree().quit(1)
-	else: select(3) # A passing runner also requires this actual quit to return zero.
+	else:
+		select(5)
+		select(1) # The actual exit must return zero.

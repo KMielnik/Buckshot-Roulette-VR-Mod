@@ -2,18 +2,27 @@
 
 An unofficial OpenXR mod that brings **Buckshot Roulette** to PC VR with tracked controllers, walking, fingertip buttons and a steady seated view of the table.
 
-Walk out of the bathroom, kick the doors open and take your place opposite the Dealer. Point to use items and choose shotgun targets. Read the original dialogue in VR, feel recoil, item actions and revival heartbeats, and watch your wrists get cuffed to the rail.
+Walk out of the bathroom, kick the doors open and take your place opposite the Dealer. Play with a pointer or pick up the items on the table with either hand. Read the original dialogue and feel the door kicks, cuffs and revival heartbeat through your controllers.
 
-**Tested with Quest 3, Quest controllers and Virtual Desktop on Windows.** Other PC OpenXR headsets use the same controller actions but need hardware testing. Requires the **Steam Windows version 2.2.0.6**. Single-player support. [Compatibility and troubleshooting](docs/compatibility.md).
+Requires **Buckshot Roulette 2.2.0.6 on Steam for Windows** and a PC OpenXR runtime. Single player is immersive. Multiplayer uses an experimental virtual screen.
+
+**Build status** — This branch describes the 1.2.0 candidate. The latest published ZIP may have fewer features. Previous versions were played on Quest 3 over Virtual Desktop. The new gestures and graphics changes have offline retail coverage and still need a headset pass. [Compatibility and troubleshooting](docs/compatibility.md).
 
 ## Install
 
 1. Install Buckshot Roulette from Steam. Connect your headset to your PC VR runtime and wake both controllers.
 2. Download **[Buckshot-Roulette-VR.zip](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/latest/download/Buckshot-Roulette-VR.zip)** from the [latest release](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/latest).
 3. Extract the ZIP, then double-click **Install.cmd**. The installer finds Steam libraries, verifies the game, downloads the pinned BRMLNeo loader and prepares a separate VR installation. If asked, select the game's executable.
-4. Start **Buckshot Roulette VR** from the desktop shortcut. Face forward as the game opens.
+4. For a smoother first launch, run **Prepare VR graphics.cmd** once from the VR installation folder if included. The headset can stay disconnected for this step.
+5. Start **Buckshot Roulette VR** from the desktop shortcut. Face forward as the game opens.
 
 Setup uses the PowerShell included with Windows and needs internet access. Allow about 1 GB for each installed version. The installer creates a separate local save profile. [Install, update, settings and uninstall details](docs/install.md).
+
+## Choose how to play
+
+**Pointer** is the default. The right index ray and trigger cover the whole game. Poke the waiver keys or open the cash case by hand when you like.
+
+For **Full**, open **Left Menu → Play style** during a single-player game and choose **Full**. Hold either side grip near an item or point at it and squeeze to bring it to your hand. Follow the hint above the table. Release early to put an unused item back. You can still use the right pointer. See the [gesture guide](docs/install.md#full-interactions) for all nine items, passing and placing.
 
 ## Controls
 
@@ -23,22 +32,22 @@ Setup uses the PowerShell included with Windows and needs internet access. Allow
 | Walk before reaching the table | **Left stick**. Move close to each door to kick it open. Walk farther into the room to glide to the desk. |
 | Turn | **Right stick** for smooth turning or a 15°, 30° or 45° snap. At the table, look and lean physically. |
 | Sign the waiver | Click with the pointer or poke a key with **either index finger**. You can hold the side grip while poking. Withdraw before pressing again. |
-| Cash case | The case slides within reach. Squeeze either side grip over a latch or click it. The right grip can also operate a latch at pointer distance. Opening both latches starts the ending. |
+| Cash case | The case slides within reach. Squeeze either side grip over a latch or click it. The right grip can also operate a latch at pointer distance. Squeezing both latches together works too. The lid opens automatically. |
 | Final defeat | Aim at the door and pull the right trigger. After the transition, release and point at Retry or Exit, then pull again. |
 | Continue after winning | Pull the **right trigger** when the score prompt appears. |
 | Pause | **Left Menu / Options** button. With an Index controller profile, **left-stick click** also works. Point and click to resume, recenter, adjust VR settings, return to the title or quit. |
 
-The original game decides when actions are allowed. Cuffs temporarily hold the visible hands at the table. The ending follows the case pan, then holds a steady seat and score panel in the car. Head tracking stays active throughout.
+The original game decides when actions are allowed. While cuffed, move either wrist a little to hear and feel the restraint. Bring it back before trying again. The ending follows the case pan, then holds a steady seat and score panel in the car. Head tracking stays active throughout.
 
 ## Multiplayer
 
-The mod includes **experimental virtual-screen mode** for multiplayer. The original lobby and match appear on a fixed screen inside the headset. Aim and click with the right trigger. In a match, left Menu opens the native player/disconnect menu; hold right grip and move the pointer for the game's free look. Multiplayer is not paused by that menu.
+The original lobby and match appear on a virtual screen centered in front of you. **Click the right stick** to center it again. Aim and click with the right trigger. In a match, left Menu opens the native player/disconnect menu while play continues. Hold right grip and move the pointer for free look. The optional edge glow follows the picture.
 
-This is a flat-screen compatibility mode, not immersive multiplayer VR. Local scene, UI, camera and input tests pass; **an online match with a second player has not been verified**. Steam invitations and clipboard lobby codes may still need desktop interaction. See the [multiplayer audit and implementation plan](docs/multiplayer.md).
+**An online match with a second player has not been verified.** Steam invitations and clipboard lobby codes may need desktop interaction. See [multiplayer status](docs/multiplayer.md).
 
 ## Settings and support
 
-Open **Pause → Options** during single player. Choose **Seat**, **Movement**, **Feedback** or **Display**. Click the left or right half of a row to decrease or increase a value. **Recenter now** aligns the view to your current head position and resumes play. Comfort fade replaces the forced glide and pan with covered cuts. You can also tune text, beam visibility, dust, touch and optional aim assistance.
+Open **Pause → Options** during single player. Choose **Seat**, **Movement**, **Haptic feedback**, **Display** or **Controls**. Click the left or right half of a row to decrease or increase a value. **Recenter now** aligns the view to your current head position and resumes play. Comfort fade replaces the forced glide and pan with covered cuts. Smooth turn defaults to 75°/s and adjusts from 30°/s to 180°/s. You can also tune text, beam visibility, dust, touch, hints and optional aim assistance.
 
 Poke a keypad or CRT button with either index finger. Squeeze near the waiver, pill bottle or item dispenser to use it. The pointer remains available.
 
@@ -55,7 +64,7 @@ python tools/build.py
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-[Play and record without a headset](docs/testing.md#desktop-and-capture) using a disposable offline copy and simulated tracking.
+[Run the offline interaction picker](docs/testing.md#quick-review), [check both eyes in Vulkan](docs/testing.md#two-eye-rendering-without-a-headset) or [play and record without a headset](docs/testing.md#desktop-and-capture) using a disposable offline copy and simulated tracking.
 
 Edit `mods-unpacked/TableVR-Bootstrap/`, then rebuild. The Windows installer ZIP is written to `dist/`. The repository also includes a standalone Godot 4.1.1 input fixture and integration tests for an owner's local game copy. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [architecture](docs/architecture.md) and [AGENTS.md](AGENTS.md).
 

@@ -29,6 +29,7 @@ func mount(ui: Node, camera: Camera3D, right: XRController3D) -> void:
 	surface.transparent_bg = true
 	surface.gui_disable_input = true
 	surface.world_2d = root_view.world_2d
+	surface.tree_exiting.connect(_release_canvas)
 	surface.canvas_cull_mask = PANEL_LAYER
 	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(surface)
@@ -137,6 +138,15 @@ func _menu_hover(logic: Node) -> void:
 func _menu_accept() -> void:
 	if sending_pointer_input:
 		feedback.emit(&"key")
+
+
+# Godot 4.1.1 registers every SubViewport on its World2D. Its destructor
+# does not unregister it. Unshare it before exit, otherwise native 2D
+# audio can iterate an expired viewport on the next scene change.
+func _release_canvas() -> void:
+	if is_instance_valid(surface) and surface.is_inside_tree() and is_instance_valid(root_view) and surface.world_2d == root_view.world_2d:
+		surface.audio_listener_enable_2d = false
+		surface.world_2d = World2D.new()
 
 
 func unmount() -> void:

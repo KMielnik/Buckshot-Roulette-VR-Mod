@@ -1,8 +1,27 @@
 extends Node3D
 
+const GLYPH_SHADER := """
+	shader_type spatial;
+	render_mode unshaded, depth_test_disabled, cull_disabled;
+	uniform sampler2D score : source_color, filter_linear, repeat_disable;
+	void fragment() {
+		vec4 glyph = texture(score, UV);
+		vec2 pixel = 2.0 / vec2(textureSize(score, 0));
+		float edge = 0.0;
+		for (int x = -1; x <= 1; x++) {
+			for (int y = -1; y <= 1; y++) {
+				edge = max(edge, texture(score, UV + pixel * vec2(float(x), float(y))).a);
+			}
+		}
+		ALPHA = max(glyph.a, edge * 0.94);
+		ALBEDO = glyph.rgb * glyph.a / max(ALPHA, 0.001);
+	}
+	"""
+
 const HUD_LAYER := 1 << 17
 const UNLOCK_LAYER := 1 << 18
 const PAN := &"pan to brief"
+const CAR_CLIP := &"camera loop car"
 # From corresponding latch centres in Steam 2.2.0.6: 0.562 vs 4.209 units.
 const CAR_UNITS_RATIO := 0.1335
 var ending: Node
@@ -18,6 +37,9 @@ var blend := 0.0
 var continue_armed := false
 var car_frame := Transform3D.IDENTITY
 var car_anchored := false
+var cash: Label
+var payout_position := Vector2.ZERO
+var payout_pivot := Vector2.ZERO
 const CASE_REACH_M := .43
 var tray: Node3D
 var tray_home := Vector3.ZERO
@@ -31,10 +53,10 @@ func mount(camera: Camera3D, interaction: Node) -> bool:
 	ending = brief.get("ending")
 	if ending == null or ending.cam.cam != camera or not ending.animator_pan.has_animation(PAN):
 		return false
-	if ending.uiparent == null or ending.unlocker.ui == null or not ending.animator_cam.has_animation("camera loop car"):
+	if ending.uiparent == null or ending.unlocker.ui == null or not ending.animator_cam.has_animation(CAR_CLIP):
 		return false
 	ending.animator_pan.animation_started.connect(_started)
-	if ending.animator_pan.current_animation == PAN or ending.animator_cam.current_animation == "camera loop car":
+	if ending.animator_pan.current_animation == PAN or ending.animator_cam.current_animation == CAR_CLIP:
 		_started(PAN)
 	return true
 
@@ -66,10 +88,12 @@ func deliver_case(seat: Transform3D, units: float) -> void:
 	delivered = t >= 1.0
 
 
-func open_if_ready(allowed: bool) -> void:
+func open_if_ready(allowed: bool) -> bool:
 	if allowed and not opened_lid and not active and brief.latchRaisedL and brief.latchRaisedR and brief.intbranch_lid.interactionAllowed and not brief.intbranch_lid.interactionInvalid:
 		opened_lid = true
 		brief.OpenLid()
+		return true
+	return false
 
 func _started(clip: StringName) -> void:
 	if active or clip != PAN: return
@@ -83,6 +107,20 @@ func _started(clip: StringName) -> void:
 	_make_score_panel()
 	print("[TableVR] ending camera handover")
 
+# The AnimationPlayer can report the car clip a frame before it writes
+# the first pose. Reading the live camera then would pin us to the table.
+func _car_anchor() -> Transform3D:
+	var clip: Animation = ending.animator_cam.get_animation(CAR_CLIP)
+	var root: Node = ending.animator_cam.get_node_or_null(ending.animator_cam.root_node)
+	if root != null and root.get_node_or_null("../Camera") == desk_camera:
+		var pos := clip.find_track("../Camera:position", Animation.TYPE_VALUE)
+		var rot := clip.find_track("../Camera:rotation", Animation.TYPE_VALUE)
+		if pos >= 0 and rot >= 0 and clip.track_get_key_count(pos) and clip.track_get_key_count(rot):
+			var first := Transform3D(Basis.from_euler(clip.track_get_key_value(rot,0), desk_camera.rotation_order), clip.track_get_key_value(pos,0))
+			var parent := desk_camera.get_parent_node_3d()
+			return (parent.global_transform * first if parent else first).orthonormalized()
+	return desk_camera.global_transform.orthonormalized()
+
 func camera_frame(delta: float) -> Transform3D:
 	blend = minf(1.0, blend + delta / .35)
 	var frame := desk_camera.global_transform.orthonormalized()
@@ -90,16 +128,15 @@ func camera_frame(delta: float) -> Transform3D:
 	# the case closer. The car is a different set and has its own anchor.
 	if delivered and not in_car(): frame.origin += tray_shift
 	if in_car():
-		# Keep the authored car placement, but never inherit its looping shake.
-		# This runs after the native animation has evaluated its first frame.
+		# Keep the authored placement without inheriting the looping shake.
 		if not car_anchored:
-			car_frame = frame
+			car_frame = _car_anchor()
 			car_anchored = true
 		frame = car_frame
 	return entry.interpolate_with(frame, smoothstep(0.0, 1.0, blend)) if blend < 1.0 else frame
 
 func in_car() -> bool:
-	return active and ending.animator_cam.current_animation == "camera loop car"
+	return active and ending.animator_cam.current_animation == CAR_CLIP
 
 func present(allowed: bool, hand: XRController3D) -> void:
 	if not active: return
@@ -128,12 +165,23 @@ func present(allowed: bool, hand: XRController3D) -> void:
 		ending.ExitGame()
 
 func _make_score_panel() -> void:
+	# The payout expands about a distant centre pivot. Its first letters
+	# otherwise spend two seconds outside the native canvas. Anchor its
+	# scale animation at the left margin, preserving the settled layout.
+	if ending.label_array.size() > 5 and ending.label_array[5] is Label:
+		cash = ending.label_array[5]
+		payout_position = cash.position
+		payout_pivot = cash.pivot_offset
+		cash.position.x += cash.pivot_offset.x * (1.0 - cash.scale.x)
+		cash.pivot_offset.x = 0.0
 	surface = SubViewport.new()
 	surface.size = Vector2i(960, 540)
 	surface.disable_3d = true
 	surface.transparent_bg = true
 	surface.gui_disable_input = true
 	surface.world_2d = desk_camera.get_viewport().world_2d
+	# Unregister from the shared audio world before this viewport dies.
+	surface.tree_exiting.connect(_release_canvas)
 	surface.canvas_cull_mask = HUD_LAYER
 	surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(surface)
@@ -147,23 +195,7 @@ func _make_score_panel() -> void:
 	# The bright moving car can wash out the original pale lettering. Outline
 	# the actual rendered glyphs so transparent parts still show the car.
 	var shader := Shader.new()
-	shader.code = """
-	shader_type spatial;
-	render_mode unshaded, depth_test_disabled, cull_disabled;
-	uniform sampler2D score : source_color, filter_linear, repeat_disable;
-	void fragment() {
-		vec4 glyph = texture(score, UV);
-		vec2 pixel = 2.0 / vec2(textureSize(score, 0));
-		float edge = 0.0;
-		for (int x = -1; x <= 1; x++) {
-			for (int y = -1; y <= 1; y++) {
-				edge = max(edge, texture(score, UV + pixel * vec2(float(x), float(y))).a);
-			}
-		}
-		ALPHA = max(glyph.a, edge * 0.94);
-		ALBEDO = glyph.rgb * glyph.a / max(ALPHA, 0.001);
-	}
-	"""
+	shader.code = GLYPH_SHADER
 	var ink := ShaderMaterial.new()
 	ink.shader = shader
 	ink.render_priority = 4
@@ -178,7 +210,15 @@ func _make_score_panel() -> void:
 	panel.hide()
 	add_child(panel)
 
+func _release_canvas() -> void:
+	if is_instance_valid(surface): surface.world_2d = World2D.new()
+
+
 func unmount() -> void:
+	if is_instance_valid(cash):
+		cash.pivot_offset = payout_pivot
+		cash.position = payout_position
+	cash = null
 	if is_instance_valid(tray): tray.position = tray_home
 	if is_instance_valid(ending) and is_instance_valid(ending.animator_pan) and ending.animator_pan.animation_started.is_connected(_started):
 		ending.animator_pan.animation_started.disconnect(_started)

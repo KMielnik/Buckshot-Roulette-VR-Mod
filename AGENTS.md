@@ -7,7 +7,7 @@ Read README.md, CONTRIBUTING.md and docs/architecture.md before changing runtime
 - Python 3.11+ builds the release with `python tools/build.py`.
 - Run portable packaging tests with `python -m unittest discover -s tests -p "test_*.py"`.
 - Run the original-geometry fixture with Godot 4.1.1 using `--path . --headless --xr-mode off --quit-after 90 -- --test-input`.
-- Retail suites require the owner's installed Steam build and Windows. Follow docs/testing.md.
+- Retail suites require the owner's installed Steam build and Windows. Follow docs/testing.md. Use `--suite stereo` to check real multiview rendering and the native update order without opening a headset session.
 - Edit `mods-unpacked/TableVR-Bootstrap/`. Release archives under `dist/` are generated and ignored.
 
 ## Runtime boundaries
@@ -16,7 +16,9 @@ Read README.md, CONTRIBUTING.md and docs/architecture.md before changing runtime
 - Route user actions through the existing dispatcher. The runtime owns VR presentation, tracking and input translation.
 - Keep head tracking independent of hands. Require a fresh input after focus loss, tracking loss, pause or a scene transition.
 - Restore every camera, canvas mask, material, process flag and simulation clock that the mod takes over.
-- Near touch covers keypad and CRT pokes, the waiver, dispenser, pill bottle and case latches. Inventory items and shotgun decisions use the pointer. Keep recordings and private previews outside Git.
+- Near touch covers keypad and CRT pokes, the waiver, dispenser, pill bottle and case latches. Keep Pointer as the default. Full adds reversible grip previews. Both styles must reach the same native dispatcher. Only separate case clasps may commit as a pair.
+- Use tracked metres for motion rules. Cancel a preview on pause, missing tracking or scene loss. Keep the pointer available after cancellation. Verify grip, handoff and fallback in the retail hands suite.
+- Keep recordings, graphics caches and private previews outside Git. Only the test picker may stage local scenarios. Never load a test script or override Steam in the player build.
 - Keep pause and world input mutually exclusive. The first-time unlock UI must render above the ending fade.
 - Use Godot 4.1.1 APIs. Verify engine or game assumptions against pinned sources or local retail evidence before changing them.
 - Keep startup, unsupported-host and layout-failure logs useful. Avoid per-frame or per-trigger logging in production.

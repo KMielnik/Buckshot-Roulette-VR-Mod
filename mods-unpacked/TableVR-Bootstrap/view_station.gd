@@ -4,7 +4,7 @@ signal kick_contact
 
 const WalkArea := preload("res://mods-unpacked/TableVR-Bootstrap/walk_area.gd")
 const CLIPS := [&"camera exit bathroom", &"camera enter backroom"]
-const DESK_SETBACK_M := 0.10
+const DESK_SETBACK_M := 0.13
 const WALK_EYE_LIFT_M := 0.12
 const ENTRY_DEPTH_M := 0.75
 const ARRIVAL_SECONDS := 0.65
@@ -63,7 +63,7 @@ func bind(scene: Node, desktop: Camera3D, scale_factor: float) -> bool:
 	units = scale_factor
 	var parent_frame := desktop.get_parent_node_3d().global_transform
 	desk = _socket_frame(parent_frame, sockets["home"])
-	desk.origin += desk.basis.z * DESK_SETBACK_M * units
+	desk.origin += (desk.basis.z * DESK_SETBACK_M - Vector3.UP * .02) * units
 	station = _socket_frame(parent_frame, sockets["restroom"])
 	station.origin.y += WALK_EYE_LIFT_M * units
 	branches.assign([intro.intbranch_bathroomdoor, intro.intbranch_backroomdoor])

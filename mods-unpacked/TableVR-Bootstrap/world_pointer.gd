@@ -22,6 +22,8 @@ var focus_time := 0.0
 var marker_size := 1.0
 var assist := false
 var near_input: Node
+var full_input: Node
+var choices: Node
 
 
 func mount(desktop: Camera3D, interaction: Node, right: XRController3D) -> void:
@@ -46,6 +48,10 @@ func mount(desktop: Camera3D, interaction: Node, right: XRController3D) -> void:
 
 
 func set_active(value: bool) -> void:
+	if active and not value:
+		if is_instance_valid(full_input): full_input.cancel()
+		if is_instance_valid(choices): choices.reset()
+		if is_instance_valid(camera): camera.set("result", {})
 	active = value
 	if not active:
 		hover_id = 0
@@ -66,6 +72,15 @@ func _on_select(phase: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(manager):
+		return
+	if active and ((is_instance_valid(choices) and choices.tick()) or
+			(is_instance_valid(full_input) and full_input.tick(delta))):
+		# The inventory body may disappear during the native animation.
+		# Never let a held preview retain a hit for next frame's hover pass.
+		camera.set("result", {})
+		pending = false
+		hover_id = 0
+		marker.visible = false
 		return
 	if is_instance_valid(near_input) and near_input.tick(active and manager.cursor.cursor_visible):
 		pending = false
@@ -129,6 +144,9 @@ func _commit(branch: Node, side: int = -1) -> bool:
 	var item: String = branch.itemName if alias == "item" else ""
 	var grid: bool = branch.isGrid
 	manager.MainInteractionEvent()
+	# The game has consumed the hit. It may delete the source before the
+	# cursor is shown again, including while our input is suspended.
+	if is_instance_valid(camera): camera.set("result", {})
 	if side < 0: selected.emit(alias, item, grid)
 	else: near_selected.emit(side, alias, item, grid)
 	return true
@@ -136,6 +154,7 @@ func _commit(branch: Node, side: int = -1) -> bool:
 
 func unmount() -> void:
 	set_physics_process(false)
+	if is_instance_valid(full_input): full_input.cancel()
 	set_active(false)
 	if is_instance_valid(hand) and hand.select_changed.is_connected(_on_select):
 		hand.select_changed.disconnect(_on_select)

@@ -14,7 +14,10 @@ Quest 3 with Virtual Desktop is the tested setup. Select the OpenXR runtime for 
 1. Extract every file from **Buckshot-Roulette-VR.zip** into a folder.
 2. Close the game, then double-click **Install.cmd**.
 3. The installer searches your Steam libraries. If selection is needed, choose `Buckshot Roulette.exe` under `Buckshot Roulette_windows`.
-4. Connect the headset to PC VR, wake both controllers, and use the **Buckshot Roulette VR** desktop shortcut.
+4. Optional but recommended on first use, run **Prepare VR graphics.cmd** in `%LOCALAPPDATA%\BuckshotRouletteVR`. Wait for the small window to close. The headset can stay disconnected.
+5. Connect the headset to PC VR, wake both controllers, and use the **Buckshot Roulette VR** desktop shortcut.
+
+Graphics preparation builds a shader cache on this PC. It does not start a match. Repeat after a graphics driver change or a cache reset if the first transition hitches. You can skip the step and play normally. A brief pause under the transition cover may remain when the game attaches a room.
 
 The default installation is `%LOCALAPPDATA%\BuckshotRouletteVR`. Each release lives under `versions\<version>`. The installer copies your own game files there and downloads the hash-checked loader. It refuses an unsupported game executable. Use the main download from GitHub Releases when installing to play.
 
@@ -41,13 +44,43 @@ Open **Pause → Options** in single player. Aim at the left or right half of a 
 | Page | Controls |
 |---|---|
 | Seat | Adjust eye height by up to 20 cm and distance by 15 cm. Positive Closer values move you toward the table. Reset seat restores both defaults. |
-| Movement | Smooth turn or 15°, 30° or 45° steps. Release the stick between steps. Walk speed ranges from 50% to 125%. Comfort fade covers the change of seat, final defeat and victory pan. |
-| Feedback | Independent impacts and interaction levels from 0 to 100%. Impacts include kicks, shots, hits and revival beats. |
-| Display | Resize dialogue and descriptions, toggle beam, near touch, table dust or small-target assistance. Assistance is off by default. |
+| Movement | Smooth turn at 30–180°/s (default 75°/s) or 15°, 30° or 45° steps. Release the stick between steps. Walk speed ranges from 50% to 125%. Comfort fade covers the change of seat, final defeat and victory pan. |
+| Haptic feedback | Independent impacts and interaction levels from 0 to 100%. Impacts include kicks, shots, hits and revival beats. |
+| Display | Resize text, toggle the pointer beam, table dust and the glow around the multiplayer screen. |
+| Controls | Choose Pointer or Full. Toggle gesture hints, near touch and small-target assistance. Assistance is off by default. |
 
-Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The case slides toward that seat automatically. Squeeze a grip over each clasp or point and use the right trigger. After final defeat use the door, then point and click Retry or Exit.
+Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The default seat is 2 cm lower and 3 cm farther back than in 1.1. The case slides toward that seat automatically. Squeeze a grip over each clasp or point and use the right trigger. After final defeat use the door, then point and click Retry or Exit.
 
-### Advanced settings
+## Full interactions
+
+In single player open **Left Menu → Play style → Full**. You can switch back to **Pointer** at any time. Both styles keep the right trigger pointer, fingertip keys and grip-operated case latches. **Near touch** controls the optional direct contacts. **Gesture hints** controls the table prompts.
+
+1. Bring a hand near an available item, or point at it with that hand. Hold the **side grip** until the item arrives.
+2. Follow the prompt below. For an easier seated reach, hold the item still for a moment, then press that hand's trigger to use it. A game target choice always requires a separate confirmation.
+3. To cancel a preview, let go before the prompt completes. After the game accepts a choice, its own animation and rules take over.
+
+| Item | Gesture |
+|---|---|
+| Beer | Raise the can toward your mouth and tip it. |
+| Magnifying glass | Hold over the guide ring until the indicator fills. |
+| Handsaw | Sweep through the guide ring and back. Either direction can start the gesture. |
+| Handcuffs | Offer them across the table toward the marker. |
+| Burner phone | Lift beside either ear and listen. |
+| Inverter | Turn your wrist after lifting. |
+| Cigarettes | Raise the pack toward your face. |
+| Expired medicine | Turn the pack face down. |
+| Adrenaline | Bring it near the opposite tracked wrist. Choose an available item before the countdown ends. |
+
+- **Pass an item** by bringing your free hand close, squeezing that grip and releasing the first one. Adrenaline uses the second wrist for its own gesture.
+- **Draw and place** by holding the dispenser grip and releasing over a free square. If you miss, select the square with the pointer. The game owns the draw.
+- **Target choice** uses the game's two options. Wait for the intended label to settle, then confirm with a fresh trigger press. Release before confirming to cancel.
+- **Cuffed hands** stay against the rail. A small tug replays the original rattle. Return to rest to reset it.
+- **Cash case** accepts both grips at once or one latch at a time. The lid opens when both release.
+- **Bathroom pills and Double or Nothing** use the game's choices. Point at the panel or tap a choice with either index finger. Withdraw before pressing again.
+
+Keep the controllers clear of your face and each other. The gestures register before contact. A quick way to recover from a tracking interruption is to release both grips and triggers, then try again.
+
+## Advanced settings
 
 Close the VR game and edit `versions\<version>\override.cfg` inside the installation folder.
 
@@ -63,9 +96,9 @@ Session volume in the VR pause menu affects the current run. Other game settings
 
 ## Multiplayer screen mode
 
-Multiplayer opens on a fixed virtual screen in the headset. Point with the right hand and use the right trigger to click. In a match, left Menu opens the original player/disconnect menu without pausing the match. Hold right grip while moving the pointer for native free look. Index profiles use the same left-stick-click menu fallback as single player.
+Multiplayer opens on a screen centered on the initial head pose. **Click the right stick** to center it again. Use **Display → Screen glow** in single player to change the light around its edges. Point with the right hand and use the right trigger to click. In a match, left Menu opens the original player/disconnect menu without pausing the match. Hold right grip while moving the pointer for native free look. Index profiles use the same left-stick-click menu fallback as single player.
 
-This mode is experimental and is not immersive multiplayer VR. The local UI and camera paths have automated checks, but an online match with another player has not been tested. Steam invites and clipboard lobby codes may require the desktop.
+This mode is experimental. The local UI, audio mix and camera paths have automated checks. An online match with another player remains untested. Steam invites and clipboard lobby codes may require the desktop.
 
 ## Manual setup options
 

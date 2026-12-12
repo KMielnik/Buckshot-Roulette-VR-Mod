@@ -39,12 +39,18 @@ func _run() -> void:
 	mod._process(0)
 	tracker.set_input(&"trigger_click",true)
 	if not adapter.leaving or manager.buttonArray[0].isActive: return fail("choice rejected")
+	if not exit and (not mod.loader.active or mod.loader.path != mod.MAIN):
+		return fail("retry did not request the room")
+	if exit and mod.loader.active: return fail("exit loaded a room")
 	print("HEAVEN_QA native choice accepted ", "exit" if exit else "retry")
 	if exit: print("HEAVEN_QA failures=0")
 	for tick in 350:
 		await get_tree().process_frame
+		mod._process(1./90)
 		if get_tree().current_scene and get_tree().current_scene.scene_file_path == mod.MAIN:
 			if exit: return fail("wrong action")
+			if not is_instance_valid(mod.rig) or mod.loader.room != null or mod.view_station == null:
+				return fail("retry rig or cache")
 			print("HEAVEN_QA failures=0")
 			get_tree().quit()
 			return

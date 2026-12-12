@@ -1,6 +1,6 @@
 # Multiplayer status and next steps
 
-Version 1.0.3 provides an experimental fixed virtual screen for the existing multiplayer game. This prevents the previous black-screen transition, supports original UI clicks and projects controller input into the active player's native view. It is not an immersive multiplayer implementation.
+Since 1.0.3, the mod has included an experimental fixed virtual screen for the existing multiplayer game. This prevents the previous black-screen transition, supports original UI clicks and projects controller input into the active player's native view. It is not an immersive multiplayer implementation.
 
 ## What was verified
 
@@ -10,10 +10,11 @@ Multiplayer spawns a separate player instance with its own camera, interaction m
 
 The compatibility screen keeps those systems intact. Tests run on an offline disposable installation and cover the native lobby popup, scene transitions, local player camera selection, projected mouse ray, permission preservation, non-pausing match menu and return to the immersive title. Vulkan rendering checks inspect the captured native canvas. No public lobby is created by tests.
 
-**Still unverified:** physical headset use of this mode, a real host/client match, reconnection, full-round progression, Steam overlay invites, and multiplayer-specific item combinations. Normal desktop players should not need this mod because it changes local presentation and input only; that compatibility remains an inference until a two-player test succeeds. It sends no tracked-hand data to other players.
+Earlier headset play confirmed the original screen worked but exposed centering and audio problems. The revised screen still needs a headset check. A real host/client match, reconnection, full-round progression, Steam overlay invites and multiplayer-specific item combinations remain unverified. Normal desktop players should not need this mod because it changes local presentation and input only; that compatibility remains an inference until a two-player test succeeds. It sends no tracked-hand data to other players.
 
 ## Controls
 
+- Click the right stick to center the screen again. Set **Pause → Options → Display → Screen glow** during single player to change the light around it.
 - Aim the right controller and pull its trigger to click the screen.
 - Left Menu opens the native match player/disconnect menu. Index bindings can use left-stick click. Network simulation keeps running.
 - Hold right grip and move the pointer for native free look when the game permits it.
@@ -27,6 +28,8 @@ The compatibility screen keeps those systems intact. Tests run on an offline dis
 4. Observe local shot/item/revival events for haptics. Keep tracked hands cosmetic and local initially. Remote hand synchronization would be a separate protocol feature.
 5. Test a modded host with an ordinary desktop client, then a modded client with an ordinary host. Cover all seat positions, player counts, denied actions, death/spectating, disconnects and a complete match before claiming immersive multiplayer support.
 
-## Local transition timing
+## Screen and audio checks in 1.2
 
-The rendered offline test lets the lobby popup finish closing before it changes scenes. Forcing a scene change in the same frame as the simulated popup click produced a Windows access violation in testing. A headless and a rendered pass with normal dismissal completed. Treat immediate transitions as an open issue until reproduced or ruled out in normal play.
+The lobby and match use a fixed plane centered on the first valid head pose. The border samples screen colours and the old text below the picture is gone. The capture's 2D audio listener now uses the native UI resolution. The automated test measures non-silent lobby output and checks that the original listener returns. Windows audio device selection and streaming to a headset still need a real session.
+
+Rapid exits previously caused a reproducible Windows access violation. The old capture viewport remained registered with the shared canvas. Detaching that world before freeing the viewport resolved the crash in repeated local Vulkan and headless tests, including exit through the lobby to the title. Keep this regression in the suite.

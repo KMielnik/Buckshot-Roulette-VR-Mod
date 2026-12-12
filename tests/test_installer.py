@@ -76,8 +76,23 @@ class InstallerTests(unittest.TestCase):
         second = self.destination / "versions/2.0.0"
         self.assertIn("world_size=0.92", (second / "override.cfg").read_text())
         self.assertIn('cd /d "%~dp0versions\\2.0.0"', (self.destination / "Start Buckshot VR.cmd").read_text())
+        command = (self.destination / "Prepare VR graphics.cmd").read_text()
+        self.assertIn('cd /d "%~dp0versions\\2.0.0"', command)
+        self.assertIn("--xr-mode default", command)
+        self.assertIn("--script res://prepare_graphics.gd", command)
+        self.assertNotIn("--buckshot-vr", command)
+        flags = (second / "override.cfg").read_text()
+        self.assertIn("shaders/enabled=true", flags)
+        self.assertIn("openxr/enabled=false", flags)
+        self.assertEqual((self.release / "prepare_graphics.gd").read_bytes(),
+                         (second / "prepare_graphics.gd").read_bytes())
         self.assertTrue(first.exists())
         self.assertEqual(original, {file.name: file.read_bytes() for file in self.game.iterdir()})
+
+    def test_rejects_tampered_graphics_script(self):
+        (self.release / "prepare_graphics.gd").write_bytes(b"tampered script")
+        self.install(success=False)
+        self.assertFalse(self.destination.exists())
 
     def test_invalid_download_can_be_retried(self):
         correct = self.loader.read_bytes()

@@ -33,6 +33,7 @@ func tick(enabled: bool) -> bool:
 		cancel()
 		return false
 	var consumed := false
+	var first_latch := ""
 	for side in hands.size():
 		var hand := hands[side]
 		if not hand.get_has_tracking_data():
@@ -45,8 +46,12 @@ func tick(enabled: bool) -> bool:
 			grip_armed[side] = true
 		elif squeeze >= GRIP_PRESS and grip_armed[side]:
 			grip_armed[side] = false
-			if not consumed and not pointer.hand.held:
-				consumed = _latch(side)
+			# One action per tick, except for two distinct physical clasps.
+			if (not consumed or not first_latch.is_empty()) and not pointer.hand.held:
+				var pressed := _latch(side, first_latch)
+				if not pressed.is_empty():
+					consumed = true
+					if pressed in ["latch left", "latch right"]: first_latch = pressed
 		var tip: Vector3 = hand.global_transform * hand.index_ray.origin
 		var can_poke: bool = not consumed and hand.get_float(&"trigger") < 0.35 and not pointer.hand.held
 		consumed = _poke(tip, can_poke, side) or consumed
@@ -101,21 +106,23 @@ func assist_hit(pose: Transform3D, direct: Dictionary) -> Dictionary:
 	return best
 
 
-func _latch(side: int) -> bool:
+func _latch(side: int, first_latch: String) -> String:
 	var hand := hands[side]
 	var units := XRServer.world_scale
 	var palm := hand.global_position - hand.global_transform.basis.y.normalized() * 0.045 * units
 	var hit := _ray(palm + Vector3.UP * 0.04 * units, palm - Vector3.UP * 0.085 * units)
 	var branch := _branch(hit)
-	if _allowed(branch) and branch.interactionAlias in ["release form on table", "briefcase intake", "pill bottle"]:
-		return pointer.commit_near(hit, branch, side)
-	if not _allowed(branch) and side == 1 and pointer.hand.can_point():
+	if first_latch.is_empty() and _allowed(branch) and branch.interactionAlias in ["release form on table", "briefcase intake", "pill bottle"]:
+		return "near" if pointer.commit_near(hit, branch, side) else ""
+	if first_latch.is_empty() and not _allowed(branch) and side == 1 and pointer.hand.can_point():
 		var aim: Transform3D = pointer.hand.pointer_pose()
 		hit = _ray(aim.origin, aim.origin - aim.basis.z * 2.0 * units)
 		branch = _branch(hit)
 	if not _allowed(branch) or branch.interactionAlias not in ["latch left", "latch right"]:
-		return false
-	return pointer.commit_near(hit, branch, side)
+		return ""
+	var alias: String = branch.interactionAlias
+	if alias == first_latch: return ""
+	return alias if pointer.commit_near(hit, branch, side) else ""
 
 
 func _poke(tip: Vector3, can_press: bool, side: int) -> bool:

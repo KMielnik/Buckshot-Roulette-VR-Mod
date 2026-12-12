@@ -86,9 +86,36 @@ func _run() -> void:
 		check(not cards.visible, "focus loss clears both cards")
 	var cuffs = mod.cuffs
 	var manager := get_tree().current_scene.get_node("standalone managers/handcuff manager")
+	for side in [&"left_hand", &"right_hand"]:
+		var device := XRPositionalTracker.new()
+		device.name = side
+		device.type = XRServer.TRACKER_CONTROLLER
+		XRServer.add_tracker(device)
+		device.set_pose(&"grip",Transform3D.IDENTITY,Vector3.ZERO,Vector3.ZERO,XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	manager.roundManager.playerCuffed = true
 	await manager.AttachHandCuffs()
 	check(cuffs.update(true) and cuffs.left.restrained and cuffs.right.restrained, "ordinary game holds both wrists on native attach")
+	var sounds := []
+	mod.action_feedback.feedback.connect(func(kind): sounds.append(kind))
+	mod.action_feedback.update(true)
+	var start: Vector3 = cuffs.right.position
+	cuffs.right.position = start + Vector3.UP * .03 * XRServer.world_scale
+	cuffs.update(true)
+	check(cuffs.animator.current_animation != cuffs.CHECK_CLIP, "resting jitter leaves cuffs still")
+	cuffs.right.position = start + Vector3.UP * .085 * XRServer.world_scale
+	cuffs.update(true)
+	check(cuffs.animator.current_animation == cuffs.CHECK_CLIP and manager.roundManager.playerCuffed, "tug replays the native clip without affecting rules")
+	for i in 92:
+		await get_tree().process_frame
+		mod.action_feedback.update(true)
+	check(sounds.has(&"cuffs"), "metal reminder pulse follows the retail cuff audio")
+	cuffs.right.position = start + Vector3.UP * .10 * XRServer.world_scale
+	cuffs.update(true)
+	check(not cuffs.animator.is_playing(), "sustained tension cannot loop the clip")
+	cuffs.update(false)
+	cuffs.right.position = start - Vector3.RIGHT * .10 * XRServer.world_scale
+	cuffs.update(true)
+	check(not cuffs.animator.is_playing(), "focus loss clears the tug reference")
 	manager.RemoveAllCuffsRoutine()
 	while manager.roundManager.playerCuffed:
 		await get_tree().process_frame

@@ -1,16 +1,18 @@
 extends MeshInstance3D
 
-var ink := ShaderMaterial.new()
-
-func _ready() -> void:
-	var shader := Shader.new()
-	shader.code = """
+const FADE_SHADER := """
 	shader_type spatial;
 	render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never;
 	uniform float opacity;
 	void vertex() { POSITION = vec4(VERTEX.xy, 0.5, 1.0); }
 	void fragment() { ALBEDO = vec3(0.0); ALPHA = opacity; FOG = vec4(0.0); }
 	"""
+
+var ink := ShaderMaterial.new()
+
+func _ready() -> void:
+	var shader := Shader.new()
+	shader.code = FADE_SHADER
 	ink.shader = shader
 	ink.render_priority = 124
 	var quad := QuadMesh.new()

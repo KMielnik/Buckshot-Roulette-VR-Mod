@@ -30,13 +30,13 @@ Movement uses the profile's primary stick or trackpad. Grip actions require a sq
 
 ## Scope and known limits
 
-- Single-player menu, bathroom/club traversal and table gameplay are adapted. Multiplayer uses an experimental fixed virtual screen. Its local adapters are tested; online play and multiplayer headset usability remain unverified. [Multiplayer scope](multiplayer.md).
+- Single-player menu, bathroom/club traversal and table gameplay are adapted. Multiplayer uses an experimental fixed virtual screen. The earlier screen worked in a Quest pass. The revised audio, centering and glow need headset verification. Online play with a second player remains unverified. [Multiplayer scope](multiplayer.md).
 - Smooth movement and turning are the defaults. Snap turn and covered story cuts are optional. The ending normally follows the case pan and uses a steady VR seat in the car with live head tracking.
 - Final defeat supports the door and Retry or Exit in VR. The ordinary death scene redirects to the main game automatically.
 - The title options and readable gameplay text use the game's content. The added VR pause labels are English.
 - Layouts and asset references are pinned to Steam 2.2.0.6. Later updates and modified game files are rejected by the installer.
 - Other mods, other stores, localization combinations and every endless-mode edge case have not been exhaustively tested.
 
-New 1.1.0 features have offline retail coverage. A physical Quest pass is pending.
+The 1.2.0 candidate adds a second play style and changes the seat, loading, menu, feedback and multiplayer presentation. Automation covers these changes on the retail executable with simulated trackers. Physical comfort, tracking, audio and the new haptic patterns need a Quest pass. New VR prompts are in English. A short frame hold can remain when the next scene attaches. See [loading measurements](testing.md#loading-measurements).
 
 [Installation and troubleshooting](install.md) · [Testing details](testing.md)

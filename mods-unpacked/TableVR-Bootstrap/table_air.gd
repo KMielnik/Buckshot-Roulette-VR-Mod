@@ -1,14 +1,6 @@
 extends MultiMeshInstance3D
 
-# Sparse fibres suspended in the pool of light. One world-space draw shared
-# by both eyes. No lights, screen texture, physics or game RNG.
-func mount(desk: Transform3D, units: float) -> void:
-	top_level = true
-	global_transform = Transform3D(desk.basis.scaled(Vector3.ONE * units), desk.origin)
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	extra_cull_margin = units * .2
-	var shader := Shader.new()
-	shader.code = """
+const DUST_SHADER := """
 	shader_type spatial;
 	render_mode unshaded, depth_draw_never;
 	varying float brightness;
@@ -23,6 +15,16 @@ func mount(desk: Transform3D, units: float) -> void:
 		ALPHA = brightness;
 	}
 	"""
+
+# Sparse fibres suspended in the pool of light. One world-space draw shared
+# by both eyes. No lights, screen texture, physics or game RNG.
+func mount(desk: Transform3D, units: float) -> void:
+	top_level = true
+	global_transform = Transform3D(desk.basis.scaled(Vector3.ONE * units), desk.origin)
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	extra_cull_margin = units * .2
+	var shader := Shader.new()
+	shader.code = DUST_SHADER
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	var grain := SphereMesh.new()

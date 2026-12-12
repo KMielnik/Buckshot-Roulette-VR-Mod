@@ -3,10 +3,11 @@ extends RefCounted
 const PATH := "user://tablevr.cfg"
 const DEFAULTS := {
 	"height": 0, "reach": 0, "turn": 0, "fade": false, "speed": 100,
-	"impacts": 100, "actions": 100, "text": 100, "beam": true, "touch": true, "dust": true, "assist": false
+	"impacts": 100, "actions": 100, "text": 100, "beam": true, "touch": true, "dust": true, "assist": false,
+	"glow": true, "turn_rate": 75, "full": false, "hints": true
 }
 const LIMITS := {
-	"height": [-20, 20], "reach": [-15, 15], "turn": [0, 3], "speed": [50, 125],
+	"turn_rate": [30, 180], "height": [-20, 20], "reach": [-15, 15], "turn": [0, 3], "speed": [50, 125],
 	"impacts": [0, 100], "actions": [0, 100], "text": [80, 140]
 }
 var values := DEFAULTS.duplicate()

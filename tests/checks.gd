@@ -25,7 +25,51 @@ func _check(condition: bool, label: String) -> void:
 		push_error("FAIL " + label)
 
 
+func _gesture_checks() -> void:
+	var rules := preload("res://mods-unpacked/TableVR-Bootstrap/gesture_rules.gd").new()
+	var desk := Transform3D(Basis(Vector3.UP,.97),Vector3(-1,1.52,2.1))
+	var near := desk * Vector3(.055,-.11,-.19)
+	var start := desk * Vector3(.17,-.265,-.43)
+	var tilted := desk.rotated_local(Vector3.RIGHT,1.17)
+	for rate in [60,72,80,90,120,144]:
+		var dt := 1. / float(rate)
+		var tag: String = " at %d Hz" % rate
+		rules.begin("beer",desk,start)
+		for i in rate:
+			rules.step("beer",desk,near,desk,Vector3.INF,desk,false,dt)
+		_check(not rules.confirmed,"lifting without tilt is reversible" + tag)
+		for i in ceili(rate*.13):
+			rules.step("beer",tilted,near,desk,Vector3.INF,desk,false,dt)
+		_check(not rules.confirmed and rules.progress > .45,"no instant sip" + tag)
+		for i in ceili(rate*.13):
+			rules.step("beer",tilted,near,desk,Vector3.INF,desk,false,dt)
+		_check(rules.confirmed,"controlled sip" + tag)
+		rules.begin("beer",desk,start)
+		rules.step("beer",tilted,near,desk,Vector3.INF,desk,false,.85)
+		_check(not rules.confirmed and rules.progress < .2,"one slow frame cannot auto-complete a gesture" + tag)
+		rules.begin("adrenaline",desk,start)
+		for i in rate:
+			rules.step("adrenaline",desk,near,desk,Vector3.INF,desk,true,dt)
+		_check(not rules.confirmed, "absent other hand and stale trigger are inert" + tag)
+		rules.step("adrenaline",desk,near,desk,Vector3.INF,desk,false,dt)
+		rules.step("adrenaline",desk,near,desk,Vector3.INF,desk,true,dt)
+		_check(rules.confirmed,"fresh item trigger provides a seated fallback" + tag)
+		var middle := desk * Vector3(0,-.403,-.522)
+		rules.begin("handsaw",desk,middle)
+		for i in rate:
+			rules.step("handsaw",desk,middle + desk.basis.x * sin(i*1.1) * .006,desk,Vector3.INF,desk,false,dt)
+		_check(not rules.confirmed and rules.phase == 0,"tracking jitter does not count as a swipe" + tag)
+		for sign_x in [-1,1]:
+			rules.begin("handsaw",desk,middle)
+			for i in rate + 1:
+				var offset := desk.basis.x * float(sign_x) * (.11 * sin(PI*i/rate))
+				rules.step("handsaw",desk,middle + offset,desk,Vector3.INF,desk,false,dt)
+				if rules.confirmed: break
+			_check(rules.confirmed,"either swipe direction works on a rotated desk" + tag)
+
+
 func _run() -> void:
+	_gesture_checks()
 	var bootstrap := get_node("/root/Bootstrap")
 	_check(not get_viewport().use_xr and $Camera.is_current(), "desktop startup")
 	var right := XRPositionalTracker.new()
@@ -82,11 +126,11 @@ func _run() -> void:
 		bootstrap._turn(1.0, 1.0 / 90.0, hmd)
 		bootstrap._align($Camera.global_transform, bootstrap.calibration)
 	_check(hmd.global_position.distance_to(before_turn.origin) < .0001, "stick turn pivots around the leaned eye")
-	_check(hmd.global_transform.basis.z.is_equal_approx(before_turn.basis.z.rotated(Vector3.UP, deg_to_rad(-40.0))), "right stick turns smoothly clockwise at 40 degrees per second")
+	_check(hmd.global_transform.basis.z.is_equal_approx(before_turn.basis.z.rotated(Vector3.UP, deg_to_rad(-75.0))), "right stick turns smoothly clockwise at 75 degrees per second")
 	bootstrap._turn(.15, .05, hmd)
-	_check(is_equal_approx(bootstrap.stick_yaw, deg_to_rad(-40.0)), "turn deadzone")
+	_check(is_equal_approx(bootstrap.stick_yaw, deg_to_rad(-75.0)), "turn deadzone")
 	bootstrap._turn(-1.0, .05, hmd)
-	_check(is_equal_approx(bootstrap.stick_yaw, deg_to_rad(-38.0)), "left turn reverses yaw")
+	_check(is_equal_approx(bootstrap.stick_yaw, deg_to_rad(-71.25)), "left turn reverses yaw")
 	right.set_input(&"primary", Vector2.RIGHT)
 	_check(hand.primary_stick(false, .22) == Vector2.ZERO and hand.primary_stick(true, .22) == Vector2.ZERO, "held right stick suppressed after focus loss")
 	right.set_input(&"primary", Vector2.ZERO)

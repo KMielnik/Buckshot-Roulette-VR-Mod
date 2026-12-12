@@ -41,13 +41,18 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(archive.read(manifest["mod_file"])).hexdigest(),
                                  manifest["mod_sha256"])
                 self.assertEqual(archive.read(manifest["mod_file"]), build.build_mod())
+                self.assertEqual(hashlib.sha256(archive.read("prepare_graphics.gd")).hexdigest(),
+                                 manifest["graphics_sha256"])
+                for name in archive.namelist():
+                    self.assertNotRegex(archive.read(name).lower(),
+                                        b"offline_steam|buckshotvr-private|local-retailqa|buckshot_vr_qa")
             self.assertTrue((output / "SHA256SUMS.txt").read_text().startswith(hashlib.sha256(first).hexdigest()))
 
     def test_no_removed_feature_paths_or_private_data(self):
         runtime = ROOT / "mods-unpacked" / build.MOD
         for path in runtime.iterdir():
             text = path.read_text(encoding="utf-8")
-            self.assertNotRegex(text.lower(), r"playground|buckshot-hands-on|tablevr-handson")
+            self.assertNotRegex(text.lower(), r"playground|buckshot-hands-on|tablevr-handson|local-retailqa|buckshotvr-private|offline_steam|quick review|review_table|brvr_probe|buckshot_vr_qa")
             self.assertNotRegex(text, r"(?i)[a-z]:[\\/]Users[\\/]|github_pat_|ghp_[A-Za-z0-9]{20}")
         self.assertTrue(all(Path(name).suffix in {".gd", ".tscn", ".json"} for name in build.RUNTIME_FILES))
 

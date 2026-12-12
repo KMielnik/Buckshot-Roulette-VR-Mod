@@ -16,10 +16,12 @@ RUNTIME_FILES = (
     "world_pointer.gd", "near_input.gd", "dealer_impact.gd", "player_impact.gd",
     "haptics.gd", "action_feedback.gd", "cuffs.gd", "table_text.gd", "menu_bullets.gd",
     "retail_grade.gd", "finale.gd", "pause_menu.gd", "screen_mode.gd", "preferences.gd", "afterlife.gd", "comfort.gd", "table_air.gd",
+    "pause_card.gd", "held_prop.gd", "gesture_rules.gd", "gesture_guide.gd", "full_input.gd", "gesture_handoff.gd", "room_loader.gd", "first_frame.gd", "choice_panel.gd",
 )
 RELEASE_FILES = {
     "Install.cmd": "installer/Install.cmd",
     "Install.ps1": "installer/Install.ps1",
+    "prepare_graphics.gd": "installer/prepare_graphics.gd",
     "README.md": "docs/install.md",
     "LICENSE": "LICENSE",
     "NOTICE.md": "NOTICE.md",
@@ -67,6 +69,7 @@ def build_release(output):
         version=(ROOT / "VERSION").read_text().strip(),
         mod_file=f"{MOD}.zip",
         mod_sha256=hashlib.sha256(mod).hexdigest(),
+        graphics_sha256=hashlib.sha256(source_bytes(ROOT / RELEASE_FILES["prepare_graphics.gd"])).hexdigest(),
     )
     files = {name: source_bytes(ROOT / path) for name, path in RELEASE_FILES.items()}
     files[f"{MOD}.zip"] = mod

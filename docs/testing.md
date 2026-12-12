@@ -17,7 +17,7 @@ Run the independent input fixture with the official Godot 4.1.1 editor.
 python tests/fixture.py 'C:\Tools\Godot_v4.1.1-stable_win64_console.exe'
 ```
 
-The wrapper requires a success marker and rejects script errors. The fixture verifies camera ownership, tracked poses, pointer direction, input rearming, GUI cancellation, turning, scaling and teardown. It uses original geometry and synthetic trackers.
+The wrapper requires a success marker and rejects script errors. The fixture verifies camera ownership, tracked poses, pointer direction, input rearming, GUI cancellation, turning, scaling, motion thresholds at different frame rates, and teardown. It uses original geometry and synthetic trackers.
 
 ## Local retail checks
 
@@ -35,11 +35,67 @@ python tests/retail.py $game --suite feedback
 python tests/retail.py $game --suite presentation
 python tests/retail.py $game --suite heartbeat
 python tests/retail.py $game --suite multiplayer
+python tests/retail.py $game --suite heaven
+python tests/retail.py $game --suite exit
+python tests/retail.py $game --suite hands
+python tests/retail.py $game --suite review
+python tests/retail.py $game --suite journey --rendered
+python tests/retail.py $game --suite stereo
 ```
 
-Use `--loader-zip <archive>` with the pinned BRMLNeo download to avoid fetching it for each suite. Avoid concurrent runs of the same suite because each name owns one QA profile. Profiles use `%APPDATA%\BuckshotVR-QA-<suite>`. They can be removed after testing.
+Use `--loader-zip <archive>` with the pinned BRMLNeo download to avoid fetching it for each suite. Avoid concurrent runs of the same suite because each name owns one QA profile. Profiles use `%APPDATA%\BuckshotVR-QA-xr-<suite>`. They can be removed after testing.
 
 `--rendered` runs the Vulkan renderer in a desktop window. The multiplayer suite can save native-content and screen-placement images with `--capture-dir <folder>`; keep that folder outside the source repository. Its preview uses an ordinary camera, not a real headset. The suite creates a local player instance without joining a lobby, so it does not prove online multiplayer compatibility.
+
+The hands suite checks grip selection, direct reach, passing, cancellation, support, interrupted use, timed item selection, grid placement, the original game dispatcher and inventory changes. Review checks the picker and scene resets. Journey drives Start, both doors, the waiver, the name KAMIL and the first table turn. Use a headset for the final stereo and comfort pass.
+
+## Two-eye rendering without a headset
+
+```powershell
+$eyes = Join-Path $env:TEMP ("Buckshot-eyes-" + [guid]::NewGuid())
+python tests/retail.py $game --suite stereo --capture-dir $eyes
+```
+
+This runs the installed game in an isolated offline copy. A test-only [XRInterfaceExtension](https://docs.godotengine.org/en/4.1/classes/class_xrinterfaceextension.html) supplies simulated head and hand poses, 64 mm eye spacing, two 640×640 views and a 90° vertical field of view. Godot's Forward+ renderer draws both array layers. The test reads them with [RenderingDevice.texture_get_data](https://docs.godotengine.org/en/4.1/classes/class_renderingdevice.html#class-renderingdevice-method-texture-get-data), checks exposure and differences between eyes, and optionally writes paired PNGs. The real mod runs its normal update and physics callbacks. No driver, OpenXR runtime or Windows display setting is changed.
+
+The suite covers a grip, pause and resume, blackout and revival, the direct car preset, the full briefcase sequence, the payout margin, lobby centering and audio, real controller input to a lobby popup, and the native match menu with a local offline player. It also checks that haptic requests reach the XR interface. It cannot certify lens distortion, compositor latency, hand alignment, comfort, physical vibration or sound routed to a headset. Inspect each image pair alongside the test output. Keep all captures private and outside Git.
+
+## Quick review
+
+This optional developer tool uses a separate offline game copy and save directory. It requires the owner's Steam game. The installer refuses a shared profile or a live Steam configuration. No staging code or review launcher ships in the player ZIP.
+
+```powershell
+python tests/install_review.py $game --desktop-test
+```
+
+Add `--loader-zip <archive>` for the pinned offline loader. The script validates the installed copy headlessly before changing its launchers. `--desktop-test` also renders the scenarios and exercises keyboard selection, next and replay. In `%LOCALAPPDATA%\BuckshotRouletteVR-Review` run **Start Quick Review.cmd** for OpenXR or **Start Desktop Review.cmd** without a headset. This tool uses `%APPDATA%\BuckshotVR-Private-Review-XR` and can be removed separately. Keep every generated game copy and capture outside the repository.
+
+- Full and hints start enabled. The picker opens over a stocked table. Choose **Try an item** for any of the nine items, **Table moments** for decisions, cuffs, impacts or placement, and **Story scenes** for traversal, signing, endings, choices and the offline lobby. There are 24 stops including the stocked table.
+- **Right-stick click** opens the picker. **X** advances and **Y** repeats the current stop. With an Index profile these are the two left face buttons. Release between presses. In the lobby the right stick centers the screen and left Menu returns to the picker.
+- Desktop controls use the mouse to point, **F** to select, **G** to grip, **Tab** to use the left hand, **Z/X** for reach, **T** to roll and the arrow keys to look. **WASD** walks and **Q/E** turn. **R** opens the picker, **N/B** advance or replay, **P** pauses and **F10** exits.
+- Confirm unused previews go back, accepted actions happen exactly once, and switching scenes during a native animation removes every mask, prompt and temporary change to lighting. Test changing between Full and Pointer while holding an item.
+- Staged demonstrations can bypass progression in that private profile. Check full story progression separately in the untouched player build.
+
+## Loading measurements
+
+Use one rendered run at a time. `--cold` creates a fresh disposable user profile. It does not erase any existing driver or game cache. `--prepare` runs the shipping desktop graphics pass before the test.
+
+```powershell
+python tests/retail.py $game --suite loading --cold
+python tests/retail.py $game --suite loading --cold --prepare
+python tests/retail.py $game --suite loading --rendered
+python tests/retail.py $game --suite lobby-load --cold --prepare
+```
+
+Example single runs on one RTX 4070 Ti, Windows, Steam 2.2.0.6, Forward+ at 960×540 with stereo shader variants and simulated tracking. These are elapsed desktop frame gaps, with no OpenXR compositor or headset attached. The post-entry window starts after three entry frames and samples about 133 frames.
+
+| Start into the bathroom | Worst pre-entry frame | Worst frame overall | Worst sampled post-entry frame |
+|---|---:|---:|---:|
+| Fresh profile | 903 ms | 903 ms | 10.9 ms |
+| Fresh profile after graphics preparation | 53 ms | 394 ms | 9.3 ms |
+| Previously used profile | 59 ms | 287 ms | 9.1 ms |
+
+In the prepared run the scene resource became ready after 3.43 s. 392 of 392 sampled loading frames reflected changed simulated hand poses. This measures progress on frames the game produced. **Scene attachment still blocked a frame for 394 ms** under the cover. Graphics preparation takes extra time outside play, about 8–11 s on this PC. In a separate prepared story run, the slowest frame was 274 ms at the covered change, then 11.8 ms from the bathroom through the first turn. Another run without that preparation reached 1.48 s during Start. These individual samples do not predict headset frame rates. Timings depend on the driver, hardware, cache and background activity. Look for `[TableVR] frame gap` in a headset log and compare the same transition on both cold and warm runs.
 
 ## Desktop and capture
 
@@ -77,9 +133,12 @@ The edit uses real game footage with scripted poses and staged moments. Audio co
 8. Open the two case latches. Confirm the pan, car scale, fixed car seat and payout panel, free physical leaning, fresh-trigger continuation and first-win unlock text.
 9. Open pause with left Menu, change volume, resume and return to the title. Check the runtime-specific fallback where applicable.
 10. Open Multiplayer. Verify a fixed readable screen, native UI clicks and return to the immersive title. With a second player, test host and client roles, native free look, the non-pausing match menu, disconnect and a full match. Record these separately from the single-player result.
-
 11. Recenter after leaning, change height and reach, then relaunch and verify persistence. Check one snap per neutral return. Test fades at entry, victory and final defeat.
 12. Compare separate impact and interaction previews, including zero. Type with each hand, check direct waiver and dispenser use, then disable touch. Try both latches from your normal seated position.
 13. Check the hall lighting, table dust, text and optional pointer assistance. Check Retry and Exit with fresh triggers after the door transition.
+14. In Full, grip from both sides, release before confirmation, exchange a can, use each gesture, choose a target and draw into a free square. Pause or drop tracking mid-preview. Restore and check no extra action occurred. Compare with Pointer.
+15. Trigger one cuff rattle, keep the hands still, then return and tug again. Check both case latches together and separately. Verify timed countdown, pills and Double or Nothing with touch and pointer.
+16. Start with head position offset, enter the lobby, listen for music and button sounds, then recenter with right-stick click. Check for an unobstructed image and toggle the glow. Return to title twice.
+17. Compare a first transition with a subsequent start, inspect frame-gap logs and note whether hands are visible and responsive before and after the cover.
 
 Record the headset, runtime and controller profile with results. Automated tests establish engine behavior. They do not certify comfort, stereo rendering or haptic strength on untested hardware.

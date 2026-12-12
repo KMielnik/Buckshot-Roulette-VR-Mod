@@ -18,6 +18,8 @@ var index_ray := Transform3D.IDENTITY # Open index tip and direction in tracked 
 var wrist_in_grip := Vector3.ZERO
 var resting_shell := Transform3D.IDENTITY
 var restrained := false
+var hold_curl := -1.0
+var hold_index := .4
 
 
 func _ready() -> void:
@@ -187,6 +189,9 @@ func sample(can_interact: bool) -> void:
 	if visible:
 		var trigger := clampf(get_float(&"trigger"), 0.0, 1.0)
 		var grip := clampf(get_float(&"grip"), 0.0, 1.0)
+		if hold_curl >= 0:
+			grip = hold_curl
+			trigger = lerpf(hold_index,.83,trigger)
 		if not is_equal_approx(trigger, last_trigger) or not is_equal_approx(grip, last_grip):
 			last_trigger = trigger
 			last_grip = grip

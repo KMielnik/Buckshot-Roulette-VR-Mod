@@ -96,9 +96,20 @@ function Expand-Loader([string]$Archive, [string]$Target) {
 
 function Write-Launchers([string]$VersionDirectory) {
     $launch = Join-Path $destinationPath 'Start Buckshot VR.cmd'
-    $batch = @('@echo off', ('cd /d "%~dp0versions\{0}"' -f $release.version),
+    $batch = @('@echo off', ('cd /d "%~dp0versions\{0}" || exit /b 1' -f $release.version),
         '"Buckshot Roulette.exe" --xr-mode on -- --buckshot-vr') -join $nl
     [IO.File]::WriteAllText($launch, $batch + $nl, [Text.Encoding]::ASCII)
+    $prepare = Join-Path $destinationPath 'Prepare VR graphics.cmd'
+    $batch = @('@echo off', 'setlocal', ('cd /d "%~dp0versions\{0}" || exit /b 1' -f $release.version),
+        'echo Preparing graphics for this PC. Leave the game closed until this finishes.',
+        '"Buckshot Roulette.exe" --xr-mode default --rendering-method forward_plus --windowed --resolution 512x256 --max-fps 60 --script res://prepare_graphics.gd',
+        'if errorlevel 1 (',
+        '    echo Graphics preparation failed. You can still start VR directly.',
+        '    pause',
+        '    exit /b 1',
+        ')',
+        'echo Graphics ready. You can start Buckshot VR.') -join $nl
+    [IO.File]::WriteAllText($prepare, $batch + $nl, [Text.Encoding]::ASCII)
     if (!$NoShortcut) {
         $shell = New-Object -ComObject WScript.Shell
         $desktop = [Environment]::GetFolderPath('DesktopDirectory')
@@ -111,6 +122,7 @@ function Write-Launchers([string]$VersionDirectory) {
     }
     Write-Host ''
     Write-Host "Ready. Start VR with: $launch"
+    Write-Host "Optional before first launch: $prepare"
     Write-Host 'Connect your headset to PC VR and wake both controllers before launching.'
 }
 
@@ -143,6 +155,8 @@ try {
     foreach ($file in $release.game_files.PSObject.Properties) {
         Assert-Digest (Join-Path $gameDirectory $file.Name) $file.Value
     }
+    $graphics = Join-Path $PSScriptRoot 'prepare_graphics.gd'
+    Assert-Digest $graphics $release.graphics_sha256
     $recordPath = Join-Path $destinationPath 'installation.json'
     $previous = $null
     if (Test-Path -LiteralPath $recordPath) {
@@ -172,6 +186,7 @@ try {
             Assert-Digest (Join-Path $versionDirectory $file.Name) $file.Value
         }
         Assert-Digest (Join-Path $versionDirectory ('mods\' + $release.mod_file)) $release.mod_sha256
+        Assert-Digest (Join-Path $versionDirectory 'prepare_graphics.gd') $release.graphics_sha256
         foreach ($file in $installed.loader_files.PSObject.Properties) {
             Assert-Digest (Join-Path $versionDirectory $file.Name) $file.Value
         }
@@ -211,11 +226,13 @@ try {
                 if ($pulseMatch.Success) { $hapticStrength = $pulseMatch.Groups[1].Value }
             }
         }
-        $config += $nl + (@('[xr]', 'openxr/startup_alert=false', '', '[buckshot_vr]',
+        $config += $nl + (@('[xr]', 'openxr/startup_alert=false', 'shaders/enabled=true',
+            'openxr/enabled=false', '', '[buckshot_vr]',
             "world_size=$worldSize", "haptic_strength=$hapticStrength", '') -join $nl)
         [IO.File]::WriteAllText((Join-Path $stage 'override.cfg'), $config, [Text.UTF8Encoding]::new($false))
         [IO.Directory]::CreateDirectory((Join-Path $stage 'mods')) | Out-Null
         Copy-Item -LiteralPath $payload -Destination (Join-Path $stage ('mods\' + $release.mod_file))
+        Copy-Item -LiteralPath $graphics -Destination (Join-Path $stage 'prepare_graphics.gd')
         $loaderFiles = @{}
         foreach ($folder in @('addons', 'godot')) {
             foreach ($file in Get-ChildItem -LiteralPath (Join-Path $stage $folder) -File -Recurse) {

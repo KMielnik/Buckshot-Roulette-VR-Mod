@@ -2,24 +2,46 @@ extends Node3D
 
 signal recenter
 signal changed(key: String)
-const WIDTH := 1.02
+signal tick(press: bool)
+const Card := preload("res://mods-unpacked/TableVR-Bootstrap/pause_card.gd")
+const WIDTH := 1.056
+const HEIGHT := .864
 const PAGES := {
+	"": ["Resume", "full", "Options", "Recenter now", "Main menu", "Quit to desktop"],
+	"Options": ["volume", "Seat", "Movement", "Haptic feedback", "Display", "Controls", "Back"],
 	"Seat": ["height", "reach", "Recenter now", "Reset seat", "Back"],
-	"Movement": ["turn", "speed", "fade", "Back"],
-	"Feedback": ["impacts", "actions", "Back"],
-	"Display": ["text", "beam", "touch", "dust", "assist", "Back"]
+	"Movement": ["turn", "turn_rate", "speed", "fade", "Back"],
+	"Haptic feedback": ["impacts", "actions", "Back"],
+	"Display": ["text", "beam", "dust", "glow", "Back"],
+	"Controls": ["full", "hints", "touch", "assist", "Back"],
+	"Main menu": ["Back", "Leave table"],
+	"Quit to desktop": ["Back", "Exit game"]
 }
-const TITLES := {"height":"Height", "reach":"Closer", "turn":"Turn", "speed":"Walk",
-	"fade":"Comfort fade", "impacts":"Impacts", "actions":"Interactions",
-	"text":"Text size", "beam":"Pointer beam", "touch":"Near touch", "dust":"Dust in light", "assist":"Aim assist"}
+const TITLES := {
+	"volume":"Volume", "height":"Height", "reach":"Closer", "turn":"Turn style",
+	"turn_rate":"Smooth speed", "speed":"Walk speed", "fade":"Comfort fade",
+	"impacts":"Impacts", "actions":"Interactions", "text":"Text size", "beam":"Pointer beam",
+	"touch":"Near touch", "dust":"Table dust", "assist":"Aim assist",
+	"glow":"Screen glow", "full":"Play style", "hints":"Gesture hints"
+}
+const NOTES := {
+	"": "RIGHT TRIGGER TO SELECT    /    LEFT MENU TO RESUME",
+	"Options": "VOLUME LASTS UNTIL QUIT    /    VR SETTINGS ARE SAVED",
+	"Seat": "POSITIVE REACH MOVES YOU CLOSER TO THE TABLE",
+	"Movement": "SMOOTH SPEED IS IN DEGREES PER SECOND",
+	"Haptic feedback": "IMPACTS INCLUDE DAMAGE, DOORS AND HEARTBEAT",
+	"Display": "SCREEN GLOW APPLIES IN MULTIPLAYER",
+	"Controls": "FULL ADDS GRIP GESTURES    /    POINTER STAYS AVAILABLE",
+	"Main menu": "RETURN TO THE TITLE SCREEN?",
+	"Quit to desktop": "CLOSE THE GAME?"
+}
 var prefs
 var page := ""
 var save_failed := false
 var direction := 1
 var press_direction := 1
-const ROW := .092
 var opened := false
-var options := false
+var pause_tree: SceneTree
 var previous_pause := false
 var previous_speed := 1.0
 var menu_armed := false
@@ -27,82 +49,91 @@ var trigger_armed := false
 var down := false
 var pressed_row := -1
 var hovered := -1
-var heading: Label3D
-var rows: Array[Label3D] = []
+var keys: Array = []
 var dot: MeshInstance3D
 var rig: XROrigin3D
 var exit_manager: Node
 var had_focus := false
+var surface: SubViewport
+var card: Card
+var button_sound := AudioStreamPlayer.new()
 
 func mount(origin: XROrigin3D, native_exit: Node) -> void:
 	rig = origin
 	exit_manager = native_exit
 	top_level = true
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	surface = SubViewport.new()
+	surface.size = Card.PIXELS
+	surface.disable_3d = true
+	surface.gui_disable_input = true
+	surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(surface)
+	card = Card.new()
+	surface.add_child(card)
 	var mesh_instance := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(WIDTH, .82)
+	quad.size = Vector2(WIDTH, HEIGHT)
 	var backing := StandardMaterial3D.new()
 	backing.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	backing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	backing.albedo_color = Color(.055, .038, .029, .97)
+	backing.albedo_texture = surface.get_texture()
 	backing.no_depth_test = true
 	backing.render_priority = 10
 	quad.material = backing
 	mesh_instance.mesh = quad
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh_instance)
-	heading = _label(.335, 46)
-	for i in 7:
-		rows.append(_label(.232 - i * ROW, 38))
 	dot = MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = .005
-	ball.height = .010
-	var mat := backing.duplicate() as StandardMaterial3D
+	ball.radius = .006
+	ball.height = .012
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
 	mat.render_priority = 13
 	mat.albedo_color = Color(.2, 1, 1)
 	ball.material = mat
 	dot.mesh = ball
 	add_child(dot)
+	if ResourceLoader.exists("res://audio/button press3.ogg"):
+		button_sound.stream = load("res://audio/button press3.ogg")
+		button_sound.volume_db = -12
+	add_child(button_sound)
 	hide()
 
-func _label(y: float, size: int) -> Label3D:
-	var label := Label3D.new()
-	label.font_size = size
-	label.pixel_size = .00085
-	label.position = Vector3(0,y,.004)
-	label.outline_size = 3
-	label.outline_modulate = Color(.015,.01,.01)
-	label.no_depth_test = true
-	label.render_priority = 12
-	add_child(label)
-	return label
+func row_y(row: int) -> float:
+	return HEIGHT * .5 - (Card.FIRST + row * Card.STEP) * .001
 
-func _draw() -> void:
-	var volume := roundi(clampf(db_to_linear(AudioServer.get_bus_volume_db(0)), 0, 1) * 100)
-	heading.text = "Session volume   %d%%" % volume if options else "Paused"
-	var labels := ["Volume down", "Volume up", "Back", "Seat", "Movement", "Feedback", "Display"] if options else ["Resume", "Options", "Main menu", "Quit to desktop", "Recenter now"]
-	if not page.is_empty():
-		heading.text = page.to_upper() + "   /   LEFT  âˆ’     RIGHT  +"
-		labels = []
-		for key in PAGES[page]:
-			if not TITLES.has(key):
-				labels.append(key)
-				continue
-			var value = prefs.values[key]
-			var display := str(value) + "%"
-			if key in ["height", "reach"]: display = "%+d cm" % value
-			elif key == "turn": display = ["Smooth", "15Â°", "30Â°", "45Â°"][value]
-			elif value is bool: display = "On" if value else "Off"
-			labels.append("â€¹    " + TITLES[key] + "   " + display + "    â€º")
-	if save_failed: heading.text = "Session only  /  save failed"
-	heading.modulate = Color(.95,.60,.28)
-	for i in rows.size():
-		rows[i].visible = i < labels.size()
-		if rows[i].visible:
-			rows[i].text = labels[i]
-			rows[i].modulate = Color(.35,1,.95) if i == hovered else Color(1,.93,.81)
+func _value(key: String) -> String:
+	if key == "volume":
+		return "%d%%" % roundi(clampf(db_to_linear(AudioServer.get_bus_volume_db(0)),0,1)*100)
+	var value = prefs.values[key]
+	match key:
+		"height", "reach": return "%+d CM" % value
+		"turn": return ["SMOOTH", "15 DEG", "30 DEG", "45 DEG"][value]
+		"turn_rate": return "%d DEG/S" % value
+		"full": return "FULL" if value else "POINTER"
+	if value is bool: return "ON" if value else "OFF"
+	return str(value) + "%"
+
+func _refresh() -> void:
+	keys = PAGES[page].duplicate()
+	card.title = page.to_upper() if page else "PAUSED"
+	card.footer = "SESSION ONLY    /    SAVE FAILED" if save_failed else NOTES[page]
+	card.entries = []
+	for key in keys:
+		if TITLES.has(key): card.entries.append([TITLES[key].to_upper(), _value(key)])
+		else: card.entries.append([key.to_upper()])
+	_paint()
+
+func _paint() -> void:
+	card.hover = hovered
+	card.direction = direction
+	card.pressed = down and hovered == pressed_row
+	card.queue_redraw()
+	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _place() -> void:
 	var head: XRCamera3D = rig.get_node("Head")
@@ -113,18 +144,17 @@ func _place() -> void:
 
 func show_pause() -> void:
 	if opened: return
-	previous_pause = get_tree().paused
+	pause_tree = get_tree()
+	previous_pause = pause_tree.paused
 	previous_speed = Engine.time_scale
 	get_tree().paused = true
-	# Some retail coroutines use process-always timers. Freeze their game
-	# clock too; OpenXR tracking and controller polling use the runtime clock.
+	# Process-always timers also need to stop. Tracking still uses real time.
 	Engine.time_scale = 0.0
 	opened = true
-	options = false
 	page = ""
 	_reset_selection()
 	_place()
-	_draw()
+	_refresh()
 	show()
 	print("[TableVR] pause opened")
 
@@ -134,7 +164,8 @@ func close_pause() -> void:
 	hide()
 	_reset_selection()
 	Engine.time_scale = previous_speed
-	get_tree().paused = previous_pause
+	if is_instance_valid(pause_tree): pause_tree.paused = previous_pause
+	pause_tree = null
 	print("[TableVR] pause closed")
 
 func _reset_selection() -> void:
@@ -166,81 +197,85 @@ func update(focus: bool) -> void:
 			var ray: Transform3D = glove.global_transform * glove.get("index_ray") if glove.get_has_tracking_data() else aim.global_transform
 			_pointer(ray, glove.is_button_pressed(&"trigger_click"))
 		else:
-			_reset_selection()
+			if hovered >= 0:
+				_reset_selection()
+				_paint()
+			else: _reset_selection()
 	had_focus = focus
 
 func _pointer(ray: Transform3D, trigger: bool) -> void:
 	var start := to_local(ray.origin)
 	var dir := global_transform.basis.inverse() * -ray.basis.z
 	var hit := -1
+	var old_side := direction
 	dot.hide()
 	if dir.z < -.00001 and start.z > 0:
 		var pos := start + dir * (-start.z / dir.z)
-		if absf(pos.x) < WIDTH / 2 and absf(pos.y) < .41:
-			direction = -1 if pos.x < 0 else 1
+		if absf(pos.x) < WIDTH / 2 and absf(pos.y) < HEIGHT / 2:
 			dot.position = Vector3(pos.x,pos.y,.008)
 			dot.show()
-			for i in rows.size():
-				if rows[i].visible and absf(pos.y - rows[i].position.y) < ROW * .48: hit = i
-	if hit != hovered:
+			if absf(pos.x) < .474:
+				for i in keys.size():
+					if absf(pos.y - row_y(i)) < .041:
+						hit = i
+						direction = -1 if TITLES.has(keys[i]) and pos.x < .263 else 1
+						break
+	if hit != hovered or old_side != direction:
 		hovered = hit
-		_draw()
+		if hit >= 0 and not down: tick.emit(false)
+		_paint()
 	if not trigger_armed:
 		trigger_armed = not trigger
 		return
 	if trigger and not down:
+		down = true
 		pressed_row = hit
 		press_direction = direction
-	elif down and not trigger and hit >= 0 and pressed_row == hit:
-		_activate(hit)
-	down = trigger
+		_paint()
+	elif down and not trigger:
+		down = false
+		_paint()
+		if hit >= 0 and pressed_row == hit and press_direction == direction:
+			tick.emit(true)
+			if button_sound.stream: button_sound.play()
+			_activate(hit)
 
 func _activate(row: int) -> void:
-	if not page.is_empty():
-		var key: String = PAGES[page][row]
-		if key == "Back": page = ""
-		elif key == "Recenter now":
+	if row < 0 or row >= keys.size(): return
+	var key: String = keys[row]
+	match key:
+		"Resume": close_pause()
+		"Recenter now":
 			close_pause()
 			recenter.emit()
-			return
-		else:
-			if key == "Reset seat":
-				prefs.values.height = 0
-				prefs.values.reach = 0
-			else:
-				var value = prefs.values[key]
-				var step := 2 if key in ["height", "reach"] else (5 if key == "speed" else 10)
-				if key == "turn": value = wrapi(value + press_direction, 0, 4)
-				elif value is bool: value = not value
-				else: value += step * press_direction
-				prefs.set_option(key, value)
-			save_failed = not prefs.save()
-			changed.emit(key)
-		_draw()
-		return
-	if options:
-		if row >= 3:
-			page = ["Seat", "Movement", "Feedback", "Display"][row - 3]
-			_draw()
-			return
-		if row == 2: options = false
-		else:
-			var amount := db_to_linear(AudioServer.get_bus_volume_db(0))
-			amount = clampf(snappedf(amount + (.10 if row == 1 else -.10), .10), 0, 1)
-			AudioServer.set_bus_volume_db(0, linear_to_db(amount))
-		_draw()
-		return
-	match row:
-		0: close_pause()
-		1:
-			options = true
-			_draw()
-		2:
+		"Leave table":
 			close_pause()
 			exit_manager.ExitGame()
-		4:
-			close_pause()
-			recenter.emit()
-		3:
+		"Exit game":
 			close_pause()
 			get_tree().quit()
+		"volume":
+			var amount := db_to_linear(AudioServer.get_bus_volume_db(0))
+			amount = clampf(snappedf(amount + .10 * press_direction, .10), 0, 1)
+			AudioServer.set_bus_volume_db(0, linear_to_db(amount))
+		"Back":
+			page = "" if page in ["Options","Main menu","Quit to desktop"] else "Options"
+			hovered = -1
+		_:
+			if PAGES.has(key):
+				page = key
+				hovered = -1
+			else:
+				if key == "Reset seat":
+					prefs.values.height = 0
+					prefs.values.reach = 0
+				else:
+					var value = prefs.values[key]
+					var step := 2 if key in ["height", "reach"] else (5 if key in ["speed","turn_rate"] else 10)
+					if key == "turn": value = wrapi(value + press_direction, 0, 4)
+					elif value is bool: value = press_direction > 0
+					else: value += step * press_direction
+					prefs.set_option(key, value)
+				save_failed = not prefs.save()
+				changed.emit(key)
+	if opened: _refresh()

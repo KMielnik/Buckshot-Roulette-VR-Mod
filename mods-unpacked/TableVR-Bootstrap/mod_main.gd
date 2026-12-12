@@ -15,6 +15,7 @@ const MenuBullets := preload("res://mods-unpacked/TableVR-Bootstrap/menu_bullets
 const RetailGrade := preload("res://mods-unpacked/TableVR-Bootstrap/retail_grade.gd")
 const Finale := preload("res://mods-unpacked/TableVR-Bootstrap/finale.gd")
 const PauseMenu := preload("res://mods-unpacked/TableVR-Bootstrap/pause_menu.gd")
+const FullInput := preload("res://mods-unpacked/TableVR-Bootstrap/full_input.gd")
 const NearInput := preload("res://mods-unpacked/TableVR-Bootstrap/near_input.gd")
 const ScreenMode := preload("res://mods-unpacked/TableVR-Bootstrap/screen_mode.gd")
 const Preferences := preload("res://mods-unpacked/TableVR-Bootstrap/preferences.gd")
@@ -31,7 +32,6 @@ const MENU := "res://scenes/menu.tscn"
 const MAIN := "res://scenes/main.tscn"
 const TEST_ROOM := "res://tests/room.tscn"
 const MP_SCENES := ["res://multiplayer/scenes/mp_lobby.tscn", "res://multiplayer/scenes/mp_main.tscn", "res://multiplayer/scenes/buffer_scene.tscn"]
-const TURN_DEGREES_PER_SECOND := 40.0
 const DEFAULT_WORLD_SIZE := 0.88
 
 var target_scene := MENU
@@ -65,6 +65,16 @@ var focused := false
 var stopped := false
 var needs_anchor := true
 var inspected_scene: Node
+var lobby_filter: Shader
+var loader := preload("res://mods-unpacked/TableVR-Bootstrap/room_loader.gd").new()
+var last_frame := 0
+var last_report := 0
+var menu_intro: AnimationPlayer
+var warm_path := MAIN
+var transition_hooks: Array[Dictionary] = []
+var covered_entry := false
+var reveal_remaining := 0.0
+const REVEAL_SECONDS := 0.34
 
 
 func _ready() -> void:
@@ -103,6 +113,13 @@ func _process(delta: float) -> void:
 	var scene := get_tree().current_scene
 	if stopped or scene == null:
 		return
+	_watch_frames(scene)
+	# The game can insert a single-frame intermediary before the prepared
+	# room. Retain the cache across it, then drop references on arrival.
+	var path := scene.scene_file_path
+	if (loader.owner == HEAVEN and path == "res://scenes/death.tscn") or (loader.owner == MP_SCENES[0] and path == MP_SCENES[2]):
+		path = loader.owner
+	loader.tick(path)
 	if scene != inspected_scene:
 		_detach()
 		inspected_scene = scene
@@ -122,9 +139,19 @@ func _process(delta: float) -> void:
 		var playing := ready and not paused
 		if is_instance_valid(finale):
 			if view_station.table_locked: finale.deliver_case(prefs.seat(view_station.desk, view_station.units), view_station.units)
-			finale.open_if_ready(playing)
+			if finale.open_if_ready(playing): haptics.cue(&"case")
 		var ending := is_instance_valid(finale) and finale.active
-		if is_instance_valid(comfort): comfort.hide()
+		if is_instance_valid(comfort):
+			comfort.hide()
+			# The desktop view blocker isn't on the VR canvas. Match its last
+			# beat so the final, main-thread scene swap happens in darkness.
+			if is_instance_valid(menu_intro) and menu_intro.current_animation == "snap":
+				if loader.started == 0 and not loader.active: loader.start(warm_path,MENU)
+				comfort.shade(smoothstep(3.28, 3.80, menu_intro.current_animation_position))
+				covered_entry = menu_intro.current_animation_position >= 3.80
+			elif reveal_remaining > 0.0:
+				comfort.shade(smoothstep(0.0, REVEAL_SECONDS, reveal_remaining))
+				if playing: reveal_remaining = maxf(0.0, reveal_remaining - minf(.025, delta))
 		if is_instance_valid(afterlife):
 			afterlife.update(playing, delta, prefs.values.fade)
 			station_frame = afterlife.station
@@ -149,7 +176,8 @@ func _process(delta: float) -> void:
 		elif view_station != null:
 			var can_interact := playing
 			var was_arriving := view_station.arriving
-			var can_drive := can_interact and not was_arriving
+			var choosing: bool = is_instance_valid(world_pointer) and is_instance_valid(world_pointer.choices) and world_pointer.choices.visible
+			var can_drive := can_interact and not was_arriving and not choosing
 			var move: Vector2 = rig.get_node("Left").primary_stick(can_drive and not view_station.table_locked, ViewStation.DEADZONE)
 			var turn: Vector2 = rig.get_node("Right").primary_stick(can_drive, ViewStation.DEADZONE)
 			_turn(turn.x, delta, head)
@@ -197,7 +225,10 @@ func _process(delta: float) -> void:
 		rig.get_node("Right").sample(playing and not bound)
 		rig.get_node("LeftGlove").sample(playing or (paused and ready))
 		rig.get_node("RightGlove").sample(playing or (paused and ready))
-		if not paused and (not prefs.values.beam or (view_station != null and not view_station.table_locked and view_station.opened[0])):
+		var holding := false
+		if playing and is_instance_valid(world_pointer) and is_instance_valid(world_pointer.full_input):
+			holding = world_pointer.full_input.present()
+		if not paused and (holding or not prefs.values.beam or (view_station != null and not view_station.table_locked and view_station.opened[0])):
 			rig.get_node("Right/Direction").hide()
 		if is_instance_valid(menu_panel):
 			if menu_panel is ScreenMode: menu_panel.update_screen(playing)
@@ -216,6 +247,30 @@ func _process(delta: float) -> void:
 		if is_instance_valid(player_impact):
 			player_impact.in_ending = ending
 			player_impact.set_active(playing)
+
+
+func _watch_transition(source: Signal, callback: Callable) -> void:
+	if source.is_connected(callback): return
+	source.connect(callback)
+	transition_hooks.append({"source": source, "callback": callback})
+
+
+func _lobby_loading(clip: StringName) -> void:
+	# Presentation-only signal. Never join, start or defer a network match.
+	if clip == &"show": loader.start(MP_SCENES[1],MP_SCENES[0])
+
+
+func _destination(path: String) -> void:
+	if not loader.active: warm_path = path
+
+
+func _watch_frames(scene: Node) -> void:
+	var now := Time.get_ticks_msec()
+	var gap := now - last_frame
+	if focused and last_frame > 0 and gap >= 80 and now - last_report >= 2000:
+		print("[TableVR] frame gap ", gap, " ms entering " if scene != inspected_scene else " ms in ", scene.scene_file_path.get_file())
+		last_report = now
+	last_frame = now
 
 
 func _attach(scene: Node, camera: Camera3D) -> void:
@@ -248,9 +303,11 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 	haptics = Haptics.new()
 	rig.add_child(haptics)
 	haptics.mount(rig)
-	if in_game or scene.scene_file_path == HEAVEN:
+	if in_game or scene.scene_file_path in [HEAVEN, MENU, MP_SCENES[0]]:
 		comfort = Comfort.new()
 		rig.get_node("Head").add_child(comfort)
+	reveal_remaining = REVEAL_SECONDS if covered_entry and (in_game or scene.scene_file_path == MP_SCENES[0]) else 0.0
+	covered_entry = false
 	_align(view_station.station if in_game else camera.global_transform, Transform3D.IDENTITY)
 	rig.get_node("Head").make_current()
 	viewport.use_xr = true
@@ -280,6 +337,7 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			pause_menu.mount(rig, exit_node)
 			pause_menu.recenter.connect(_recenter)
 			pause_menu.changed.connect(_settings)
+			pause_menu.tick.connect(haptics.menu_tick)
 		cuffs = Cuffs.new()
 		rig.add_child(cuffs)
 		if not cuffs.mount(scene, rig):
@@ -319,6 +377,8 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			table_text.queue_free()
 			table_text = null
 			print("[TableVR] text layout unavailable")
+		else:
+			table_text.seconds_left.connect(haptics.countdown)
 		world_pointer = WorldPointer.new()
 		rig.add_child(world_pointer)
 		world_pointer.mount(camera, interaction, rig.get_node("Right"))
@@ -329,6 +389,23 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 		world_pointer.add_child(near_input)
 		near_input.mount(world_pointer, rig, view_station)
 		world_pointer.near_input = near_input
+		var full := FullInput.new()
+		world_pointer.add_child(full)
+		full.mount(world_pointer,rig,prefs,haptics)
+		world_pointer.full_input = full
+		var choices := preload("res://mods-unpacked/TableVR-Bootstrap/choice_panel.gd").new()
+		world_pointer.add_child(choices)
+		if choices.mount(world_pointer,rig.get_node("Head")):
+			world_pointer.choices = choices
+		else:
+			choices.queue_free()
+			print("[TableVR] native choice layout unavailable")
+		if reveal_remaining > 0 and DisplayServer.get_name() != "headless":
+			comfort.shade(1.0)
+			var first := preload("res://mods-unpacked/TableVR-Bootstrap/first_frame.gd").new()
+			first.prepare(rig.get_node("Head"), table_text, interaction, full.guide)
+		if is_instance_valid(action_feedback):
+			action_feedback.feedback.connect(full.handoff.on_feedback)
 		view_station.kick_contact.connect(haptics.cue.bind(&"kick"))
 		dealer_impact = DealerImpact.new()
 		rig.add_child(dealer_impact)
@@ -351,6 +428,9 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 		rig.add_child(afterlife)
 		afterlife.mount(scene, camera, rig.get_node("Right"))
 		afterlife.feedback.connect(haptics.cue)
+		# The native retry fades to black for 3.12 seconds, then passes
+		# through an intermediate scene before rebuilding the room.
+		_watch_transition(afterlife.manager.buttonArray[0].is_pressed, loader.start.bind(MAIN,HEAVEN))
 		world_pointer = WorldPointer.new()
 		rig.add_child(world_pointer)
 		world_pointer.mount(camera, interaction, rig.get_node("Right"))
@@ -361,6 +441,12 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 		menu_panel = ScreenMode.new()
 		rig.add_child(menu_panel)
 		menu_panel.mount_screen(scene, camera, rig.get_node("Right"))
+		menu_panel.halo.visible = prefs.values.glow
+		if scene.scene_file_path == MP_SCENES[0]:
+			var lobby := scene.get_node_or_null("standalone managers/lobby ui")
+			var animation := lobby.get("animator_game_start") as AnimationPlayer if lobby else null
+			if animation and animation.has_animation("show"):
+				_watch_transition(animation.animation_started, _lobby_loading)
 		menu_panel.feedback.connect(haptics.cue)
 	elif ui != null and ui.has_node("menu ui"):
 		var menu := scene.get_node_or_null("standalone managers/menu manager")
@@ -371,6 +457,14 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 		menu_panel.mount(ui.get_node("menu ui"), camera, rig.get_node("Right"))
 		menu_panel.feedback.connect(haptics.cue)
 		if scene.scene_file_path == MENU:
+			if lobby_filter == null: lobby_filter = ScreenMode.prepare_filter()
+			loader.started = 0
+			if not loader.active: warm_path = MAIN
+			# The two buttons share the same transition clip and duration.
+			if menu != null and menu.buttons.size() > 22:
+				_watch_transition(menu.buttons[0].is_pressed, _destination.bind(MAIN))
+				_watch_transition(menu.buttons[22].is_pressed, _destination.bind(MP_SCENES[0]))
+			menu_intro = scene.get_node_or_null("animator_intro")
 			menu_bullets = MenuBullets.new()
 			rig.add_child(menu_bullets)
 			if not menu_bullets.mount(scene):
@@ -420,8 +514,10 @@ func _settings(key: String) -> void:
 		view_station.comfort_cut = prefs.values.fade
 		world_pointer.near_input.enabled_touch = prefs.values.touch
 		world_pointer.assist = prefs.values.assist
+		if is_instance_valid(world_pointer.full_input):
+			world_pointer.full_input.guide.text_scale = prefs.values.text / 100.0
 		if is_instance_valid(table_text):
-			for label in [table_text.dialogue, table_text.description]:
+			for label in [table_text.dialogue, table_text.description, table_text.timer]:
 				label.pixel_size = .00088 * view_station.units * prefs.values.text / 100.0
 	if key == "turn": snap_ready = false
 
@@ -438,7 +534,7 @@ func _turn(axis: float, delta: float, head: XRCamera3D) -> void:
 		snap_ready = true
 		return
 	var strength := inverse_lerp(ViewStation.DEADZONE, 1.0, minf(1.0, absf(axis)))
-	var angle := -signf(axis) * deg_to_rad(TURN_DEGREES_PER_SECOND) * strength * minf(delta, .05)
+	var angle := -signf(axis) * deg_to_rad(prefs.values.turn_rate) * strength * minf(delta, .05)
 	if prefs.values.turn != 0:
 		if not snap_ready or absf(axis) < .68: return
 		snap_ready = false
@@ -453,6 +549,7 @@ func _set_focus(value: bool) -> void:
 	if focused != value:
 		print("[TableVR] session focused=", value)
 	focused = value
+	last_frame = 0
 	if not value and is_instance_valid(rig):
 		haptics.set_active(false)
 		if is_instance_valid(pause_menu):
@@ -483,6 +580,8 @@ func _stop_session() -> void:
 	_set_focus(false)
 	stopped = true
 	_detach()
+	lobby_filter = null
+	loader.room = null
 	inspected_scene = null
 
 
@@ -494,6 +593,11 @@ func _begin_session() -> void:
 func _detach() -> void:
 	if not is_instance_valid(viewport):
 		return
+	for hook in transition_hooks:
+		var source: Signal = hook.source
+		if is_instance_valid(source.get_object()) and source.is_connected(hook.callback):
+			source.disconnect(hook.callback)
+	transition_hooks.clear()
 	if is_instance_valid(pause_menu):
 		pause_menu.close_pause()
 	pause_menu = null
@@ -527,6 +631,7 @@ func _detach() -> void:
 	if is_instance_valid(afterlife): afterlife.unmount()
 	afterlife = null
 	comfort = null
+	menu_intro = null
 	end_time = 0.0
 	snap_ready = false
 	if is_instance_valid(player_impact):
@@ -566,3 +671,5 @@ func _detach() -> void:
 
 func _exit_tree() -> void:
 	_detach()
+	loader.finish()
+	lobby_filter = null

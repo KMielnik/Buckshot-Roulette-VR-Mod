@@ -5,6 +5,8 @@ signal pulse_requested(tracker: StringName, kind: StringName, amplitude: float, 
 # Amplitude and seconds. Zero frequency lets the active runtime use the motor's
 # resonant frequency. Impacts take precedence over incidental hover feedback.
 const PROFILES := {
+	&"touch": Vector2(.18,.020), &"grasp": Vector2(.34,.042),
+	&"stroke": Vector2(.43,.045), &"settle": Vector2(.23,.035),
 	&"hover": Vector2(.14, .020), &"key": Vector2(.28, .027),
 	&"item": Vector2(.38, .052), &"metal": Vector2(.49, .054),
 	&"place": Vector2(.25, .042), &"paper": Vector2(.19, .043),
@@ -17,6 +19,7 @@ const PROFILES := {
 	&"saw": Vector2(.38, .070), &"inspect": Vector2(.18, .025),
 	&"invert": Vector2(.48, .065), &"pills": Vector2(.22, .035),
 	&"inject": Vector2(.58, .060), &"phone": Vector2(.29, .050),
+	&"case": Vector2(.30, .055),
 }
 # Additional beats are brief and bounded. The clock is real time, so a slow
 # motion kill never stretches a motor pulse. Higher priority events cancel tails.
@@ -30,6 +33,7 @@ const TAILS := {
 var left: XRController3D
 var right: XRController3D
 var active := false
+var action_side := 1
 var strength := 1.0
 var impacts := 1.0
 var actions := 1.0
@@ -58,18 +62,21 @@ func set_active(value: bool) -> void:
 func cue(kind: StringName) -> void:
 	if not active or strength <= 0 or not PROFILES.has(kind):
 		return
-	var bilateral := kind in [&"kick", &"hit", &"revival", &"cuffs", &"release", &"shot"]
+	var bilateral := kind in [&"kick", &"hit", &"revival", &"cuffs", &"release", &"shot", &"case"]
 	var level := 3 if bilateral else (1 if kind == &"hover" else 2)
 	var profile: Vector2 = PROFILES[kind]
-	for hand in [right, left] if bilateral else [right]:
+	var primary := right
+	if action_side == 0 and kind in [&"shot",&"dry_fire",&"rack",&"eject",&"drink",&"lighter",&"saw",&"inspect",&"invert",&"pills",&"inject",&"phone",&"stroke",&"settle"]:
+		primary = left
+	for hand in [right, left] if bilateral else [primary]:
 		var side_profile := profile
-		if kind == &"shot" and hand == left: side_profile.x *= .65
+		if kind == &"shot" and hand != primary: side_profile.x *= .65
 		if _play(hand, kind, level, side_profile):
 			tails = tails.filter(func(beat): return beat.hand != hand or beat.level > level)
 			for beat in TAILS.get(kind, []):
 				tails.append({"hand": hand, "kind": kind, "level": level,
 					"at": Time.get_ticks_msec() + roundi(beat[0] * 1000),
-					"profile": Vector2(beat[1] * (.65 if kind == &"shot" and hand == left else 1.0), beat[2])})
+					"profile": Vector2(beat[1] * (.65 if kind == &"shot" and hand != primary else 1.0), beat[2])})
 
 
 func _play(hand: XRController3D, kind: StringName, level: int, profile: Vector2) -> bool:
@@ -105,6 +112,24 @@ func _process(_delta: float) -> void:
 				_play(beat.hand, beat.kind, beat.level, beat.profile)
 
 
+func hand_cue(side: int, kind: StringName) -> void:
+	if active and strength > 0 and PROFILES.has(kind):
+		_play(left if side == 0 else right,kind,1 if kind == &"touch" else 2,PROFILES[kind])
+
+
+func countdown(seconds: int) -> void:
+	if not active or strength <= 0.0: return
+	var profile := Vector2(.16 + (3 - seconds) * .04, .023)
+	for hand in [left, right]: _play(hand, &"timer", 1, profile)
+
+
+func menu_tick(press: bool) -> void:
+	# World cues are suspended while paused. A UI tick has no queued tail.
+	if strength > 0 and actions > 0 and right.get_has_tracking_data():
+		var profile: Vector2 = PROFILES[&"key" if press else &"hover"]
+		right.trigger_haptic_pulse("haptic", 0, strength * actions * profile.x, profile.y, 0)
+
+
 func preview(impact: bool) -> void:
 	var amount := strength * (impacts if impact else actions)
 	if amount <= 0: return
@@ -121,10 +146,12 @@ func heartbeat(weight: float) -> void:
 
 
 func world_press(alias: String, item: String, grid: bool) -> void:
+	if alias in ["shotgun","item","text dealer","text you"]: action_side = 1
 	cue(_world_kind(alias, item, grid))
 
 
 func near_press(side: int, alias: String, item: String, grid: bool) -> void:
+	if alias in ["shotgun","item","text dealer","text you"]: action_side = side
 	if active and strength > 0:
 		var kind := _world_kind(alias, item, grid)
 		_play(left if side == 0 else right, kind, 2, PROFILES[kind])

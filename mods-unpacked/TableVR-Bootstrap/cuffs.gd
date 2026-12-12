@@ -3,6 +3,9 @@ extends Node3D
 # In the retail assembly the small chain links a wrist loop to a loop on the
 # rail. This point is the free wrist opening in the mesh's local coordinates.
 const WRIST_LOOP := Vector3(-0.86, -0.18, 0.88)
+const CHECK_CLIP := &"check handcuffs"
+const TUG_DISTANCE := .075
+const REARM_DISTANCE := .035
 const BREAK_CLIP := &"player break handcuffs"
 const WRIST_DISTANCE_METRES := 0.18
 
@@ -19,6 +22,9 @@ var second: MeshInstance3D
 var second_pivot: MeshInstance3D
 var opens_at := 0.0
 var opened := false
+var origins := PackedVector3Array()
+var rearm := false
+var can_tug := false
 
 
 func mount(scene: Node, rig: XROrigin3D) -> bool:
@@ -36,6 +42,14 @@ func mount(scene: Node, rig: XROrigin3D) -> bool:
 		return false
 	if not animator.has_animation(BREAK_CLIP):
 		return false
+	# Check the stock clip before replaying it. Only visual keys and the
+	# original audio cue are safe to replay independently of the turn.
+	if animator.has_animation(CHECK_CLIP):
+		var tug := animator.get_animation(CHECK_CLIP)
+		can_tug = true
+		for i in tug.get_track_count():
+			if tug.track_get_type(i) not in [Animation.TYPE_VALUE, Animation.TYPE_AUDIO]:
+				can_tug = false
 	var clip := animator.get_animation(BREAK_CLIP)
 	var track := clip.find_track("handcuffs player bar/handcuffs player bar pivot:rotation", Animation.TYPE_VALUE)
 	if track < 0 or clip.track_get_key_count(track) < 2:
@@ -87,6 +101,7 @@ func update(active: bool) -> bool:
 		opened = true
 	second.visible = active and bound and source.is_visible_in_tree() and not opened
 	if second.visible:
+		_watch_tug()
 		# Place the second rail loop toward the far end of the *same* bar.
 		var rail_axis := rail.global_transform.basis.z
 		var rail_span := rail.get_aabb().size.z * rail_axis.length()
@@ -98,9 +113,33 @@ func update(active: bool) -> bool:
 		right.restrain_at(source.to_global(WRIST_LOOP), fingers)
 		left.restrain_at(second.to_global(WRIST_LOOP), fingers)
 	else:
+		origins.clear()
 		left.release_restraint()
 		right.release_restraint()
 	return bound
+
+
+func _watch_tug() -> void:
+	if not can_tug or not left.get_has_tracking_data() or not right.get_has_tracking_data():
+		origins.clear()
+		return
+	# Use raw tracking space. Turning the VR rig or recentering a seat
+	# must never look like the player pulling against the rail.
+	var a := left.position / XRServer.world_scale
+	var b := right.position / XRServer.world_scale
+	if origins.is_empty():
+		origins.append(a)
+		origins.append(b)
+		rearm = true
+		return
+	var travel := maxf(a.distance_to(origins[0]), b.distance_to(origins[1]))
+	if travel < REARM_DISTANCE: rearm = true
+	if animator.is_playing():
+		if travel >= TUG_DISTANCE: rearm = false
+		return
+	if rearm and travel >= TUG_DISTANCE:
+		rearm = false
+		animator.play(CHECK_CLIP)
 
 
 func unmount() -> void:

@@ -1,5 +1,7 @@
 extends Node3D
 
+signal seconds_left(seconds: int)
+
 var voice: Label
 var title_source: Label
 var detail_source: Label
@@ -7,6 +9,9 @@ var blocker: ColorRect
 var interaction: Node
 var dialogue: Label3D
 var description: Label3D
+var timer: Label3D
+var items: Node
+var last_second := 0
 var active := false
 var hovered: Node
 var indicator: Node
@@ -32,6 +37,13 @@ func mount(scene: Node, desk: Transform3D, units: float) -> bool:
 	global_transform = desk
 	dialogue = Label3D.new()
 	description = Label3D.new()
+	items = interaction.get("itemManager")
+	timer = Label3D.new()
+	_setup_label(timer, voice, Vector3(0, -.240, -1.32), 1200, units)
+	timer.no_depth_test = true
+	timer.render_priority = 6
+	timer.outline_render_priority = 5
+	timer.hide()
 	# Both cards stay at the desk. Dialogue grows upward above the face; the
 	# description grows downward at the player's right, beside the play area.
 	_setup_label(dialogue, voice, Vector3(0, 0.33, -1.65), 1350, units)
@@ -70,6 +82,7 @@ func _process(_delta: float) -> void:
 		hide()
 		return
 	show()
+	_countdown()
 	var message := voice.tr(voice.text)
 	var count := voice.visible_characters
 	dialogue.visible = voice.is_visible_in_tree() and count != 0 and not message.is_empty()
@@ -97,6 +110,22 @@ func _process(_delta: float) -> void:
 		description.text = title_source.tr(title_source.text) + "\n" + detail_source.tr(detail_source.text)
 		description.modulate.a = title_source.modulate.a
 		description.outline_modulate.a = title_source.modulate.a
+
+
+# The game leaves counting set after a timeout. Tie the VR readout to
+# the actual choice window, even while the player previews an item.
+func _countdown() -> void:
+	if not is_instance_valid(items) or not items.counting or not items.checking or not items.btnParent_stealing.visible:
+		timer.hide()
+		last_second = 0
+		return
+	var remaining := maxi(0, ceili(items.timer_steal_max - items.timer_steal_current))
+	timer.visible = remaining > 0
+	if remaining == last_second: return
+	timer.text = "TAKE AN ITEM   /   %d" % remaining
+	timer.modulate = Color("#ff9d69") if remaining <= 3 else Color("#ffeed9")
+	if remaining > 0 and remaining <= 3 and last_second > remaining: seconds_left.emit(remaining)
+	last_second = remaining
 
 
 func unmount() -> void:

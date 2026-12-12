@@ -93,7 +93,7 @@ func _run() -> void:
 	for socket in manager.socketArray:
 		if socket.socketName == "home":
 			var home: Transform3D = view._socket_frame(camera.get_parent_node_3d().global_transform, socket)
-			_check(home.origin.is_equal_approx(desk.origin - home.basis.z * 0.10 * view.units), "desk is at authored eye height and 10 cm back")
+			_check(home.origin.is_equal_approx(desk.origin - (home.basis.z * .13 - Vector3.UP * .02) * view.units), "desk is 2 cm below authored eye height and 13 cm back")
 		camera.position = socket.pos
 		camera.rotation_degrees = socket.rot
 		fixed = fixed and view.update(Vector2(1,1),1.0/90).is_equal_approx(desk)

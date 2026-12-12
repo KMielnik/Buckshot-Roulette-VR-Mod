@@ -14,7 +14,23 @@ const SOUNDS := {
 	"rack shotgun_forward.ogg": &"rack", "load single shell.ogg": &"load",
 }
 
+# Only beats hidden inside animation audio tracks are listed here. Advancing
+# by the authored playhead respects slow motion, stops, seeks and pauses.
+const MARKERS := {
+	&"player use beer": [[.10,&"settle"],[.75,&"drink"],[1.50,&"drink"],[1.85,&"drink"],[2.15,&"drink"],[3.20,&"rack"],[4.08,&"rack"],[4.88,&"rack"]],
+	&"player use handsaw": [[1.05,&"saw"],[1.85,&"stroke"],[2.15,&"saw"],[2.55,&"stroke"]],
+	&"player use magnifier": [[.75,&"inspect"],[1.8,&"rack"],[2.36,&"rack"],[3.84,&"rack"]],
+	&"player use cigarettes": [[.65,&"settle"],[1.60,&"lighter"],[2.90,&"settle"]],
+	&"player use inverter": [[.70,&"settle"],[2.0,&"settle"]],
+	&"player use expired pills": [[.55,&"pills"],[1.60,&"pills"],[2.15,&"pills"]],
+	&"player use burner phone": [[2.70,&"phone"],[3.20,&"phone"]],
+	&"player use adrenaline": [[.67,&"settle"],[3.42,&"inject"]]
+}
+var player_items: AnimationPlayer
+var playhead := 0.0
+var last_clip := &""
 var shooter: Node
+var cuffs: AnimationPlayer
 var muzzle: AnimationPlayer
 var eject: AnimationPlayer
 var speakers: Array[Node] = []
@@ -29,7 +45,14 @@ func mount(scene: Node) -> bool:
 	if muzzle == null or eject == null: return false
 	muzzle.animation_started.connect(_shot)
 	eject.animation_started.connect(_eject)
+	# The cuff clip's audio key is at 0 s. Godot 4.1 wraps AnimationPlayer
+	# tracks in a polyphonic stream, so their stream path isn't observable.
+	var rail := scene.get_node_or_null("standalone managers/handcuff manager")
+	if rail != null:
+		cuffs = rail.animator_handcuffsPlayer
+		if cuffs != null: cuffs.animation_started.connect(_rail)
 	var items := scene.get_node_or_null("standalone managers/item interaction")
+	if items != null: player_items = items.animator_playerHands
 	for source in scene.find_children("*", "AudioStreamPlayer2D", true, false):
 		if source == shooter.speaker_blank or (items != null and source == items.speaker_interaction) or (source.stream != null and SOUNDS.has(source.stream.resource_path.get_file())):
 			speakers.append(source)
@@ -40,6 +63,7 @@ func update(allowed: bool) -> void:
 	# when focus returns. A restart of the same stream is also a new event.
 	var was_enabled := enabled
 	enabled = allowed
+	_follow_clip(allowed and was_enabled)
 	for source in speakers:
 		if not is_instance_valid(source): continue
 		var previous: Dictionary = clocks.get(source, {})
@@ -54,11 +78,31 @@ func update(allowed: bool) -> void:
 			elif SOUNDS.has(path.get_file()):
 				feedback.emit(SOUNDS[path.get_file()])
 
+func _follow_clip(audible: bool) -> void:
+	if not is_instance_valid(player_items): return
+	var clip := StringName(player_items.current_animation)
+	if not MARKERS.has(clip):
+		last_clip = &""
+		playhead = 0
+		return
+	var current := player_items.current_animation_position
+	if clip != last_clip or current < playhead:
+		playhead = 0
+		last_clip = clip
+	if audible and current - playhead < .14:
+		for beat in MARKERS[clip]:
+			if playhead < beat[0] and current >= beat[0]:
+				feedback.emit(beat[1])
+	playhead = current
+
 func _player_firing() -> bool:
 	# The dealer-target pose ends at 2.205s; the actual shot happens later.
 	# assigned_animation retains that pose after current_animation becomes empty.
 	var clip: String = shooter.animator_shotgun.assigned_animation
 	return clip in ["player shoot dealer", "player shoot self"]
+
+func _rail(clip: StringName) -> void:
+	if enabled and clip == &"check handcuffs": feedback.emit(&"cuffs")
 
 func _shot(clip: StringName) -> void:
 	# A player hit has its own bilateral impact, including a self-inflicted shot.
@@ -69,6 +113,7 @@ func _eject(clip: StringName) -> void:
 	if enabled and clip == &"ejecting shell_player1": feedback.emit(&"eject")
 
 func unmount() -> void:
+	if is_instance_valid(cuffs) and cuffs.animation_started.is_connected(_rail): cuffs.animation_started.disconnect(_rail)
 	if is_instance_valid(muzzle) and muzzle.animation_started.is_connected(_shot): muzzle.animation_started.disconnect(_shot)
 	if is_instance_valid(eject) and eject.animation_started.is_connected(_eject): eject.animation_started.disconnect(_eject)
 	speakers.clear()

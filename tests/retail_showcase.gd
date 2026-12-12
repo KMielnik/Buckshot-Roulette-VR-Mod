@@ -265,8 +265,8 @@ func film() -> void:
 	start("pause")
 	head.transform = Transform3D.IDENTITY
 	mod.pause_menu.show_pause()
-	mod.pause_menu._activate(1)
-	mod.pause_menu._activate(4)
+	mod.pause_menu._activate(2)
+	mod.pause_menu._activate(2)
 	for i in 45:
 		point(1,Vector3(.15,-.11,-.36), Vector3(-.12,.40-.28*smoothstep(21,35,i),-1))
 		tracks[1].set_input(&"trigger_click",i in [7,8,16,17,36,37])

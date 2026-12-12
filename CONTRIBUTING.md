@@ -16,10 +16,12 @@ Extract `dist/Buckshot-Roulette-VR.zip` and run its installer on a machine with 
 ## Add an interaction
 
 1. Trace the native branch, its permission flags and the existing dispatcher in the owner's local build.
-2. Add input translation to `near_input.gd` or `world_pointer.gd`. Query the actual collider again at commit time and recheck the branch's permission.
+2. Add input translation to `near_input.gd` or `world_pointer.gd`. For Full, define the pose in `held_prop.gd`, the prompt and bounded motion in `gesture_rules.gd` and any visual handoff in `gesture_handoff.gd`. Query the actual collider again at commit time and recheck the branch's permission.
 3. Let the original callback consume the item, resolve a shot and advance the turn.
 4. Give one input method ownership of an action. Cancel pending input on tracking/focus loss, pause and scene exit.
 5. Test an allowed use, a rejected use, held input, tracking loss and the next turn. Compare the resulting native state to the ordinary pointer path.
+
+Add a synthetic movement test in `tests/checks.gd` and a native-state check in `tests/retail_hands.gd`. Use the [offline picker](docs/testing.md#quick-review) to tune reach and feel, then repeat with a physical headset.
 
 For presentation changes, build an adapter with explicit attach and teardown. Save only the properties you change, then restore them on detach. Read resources from the installed game rather than exporting copies into the mod.
 

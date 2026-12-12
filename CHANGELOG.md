@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — local candidate
+
+- Keep Pointer as the default. Add optional Full interactions for both hands, nine items, passing, drawing, placement, target choice and reversible previews.
+- Add a cuff tug reminder, simultaneous case grips, stereo pill and Double or Nothing choices, timed prompts and more closely timed sound and controller feedback.
+- Redesign the pause card with drawn arrows, gesture hints, volume, haptic previews and adjustable 30–180°/s smooth turning. Move the default seat 2 cm lower and 3 cm back.
+- Center the multiplayer screen, support recentering and edge glow, restore the lobby audio mix and fix a rapid transition crash.
+- Load room resources during transitions. Include optional desktop graphics preparation. Final scene attachment may still hitch.
+- Fix a timing-dependent ending that could pin the view to the table. Keep the animated payout in frame. Add a two-eye Vulkan test for the full car transition and the multiplayer screen.
+- Add a separate offline scenario picker and desktop controls to the test tools. The player ZIP excludes the test code.
+- Pending physical Quest checks and an online two-player test.
+
 ## 1.1.0 — local candidate
 
 - Save seat, turning, walk speed, comfort fades, text, touch and separate feedback settings. Add pause recenter and stereo Retry and Exit.

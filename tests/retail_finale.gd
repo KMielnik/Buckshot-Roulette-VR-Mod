@@ -23,7 +23,7 @@ func _run() -> void:
 	var finale = mod.finale
 	var ending = finale.ending
 	# Reset the first-win marker only in this automation-only profile.
-	if OS.get_user_data_dir().get_file() != "BuckshotVR-QA-ending":
+	if OS.get_user_data_dir().get_file() != "BuckshotVR-QA-xr-ending":
 		get_tree().quit(1)
 		return
 	if FileAccess.file_exists(ending.unlocker.savepath):
@@ -52,6 +52,9 @@ func _run() -> void:
 	var car_station := Transform3D.IDENTITY
 	var score_station := Transform3D.IDENTITY
 	var steady := true
+	var payout_in_frame := true
+	var saw_payout := false
+	var vehicle: Node3D = ending.animator_cam.get_parent()
 	var native_moved := false
 	for tick in 3600:
 		await get_tree().process_frame
@@ -61,8 +64,13 @@ func _run() -> void:
 		if mod.player_impact.visible and mod.player_impact.cover.get_shader_parameter("tint").a >= .99:
 			seen_black = true
 		if ending.animator_cam.current_animation == "camera loop car" and finale.panel.visible:
+			var cash: Label = ending.label_array[5]
+			if cash.is_visible_in_tree() and ending.fireArray[5].moving:
+				saw_payout = true
+				var ui := cash.get_global_transform()
+				payout_in_frame = payout_in_frame and minf(ui.origin.x,(ui*Vector2(0,cash.size.y)).x) > 8
 			if not car_matched:
-				car_matched = mod.rig.global_position.distance_to(mod.base_camera.global_position) < .02
+				car_matched = mod.rig.global_position.distance_to(vehicle.global_position) < XRServer.world_scale*1.1
 				car_station = mod.rig.global_transform
 				score_station = finale.panel.global_transform
 			else:
@@ -70,6 +78,7 @@ func _run() -> void:
 				native_moved = native_moved or not mod.base_camera.global_transform.is_equal_approx(car_station)
 		if ending.waitingForInput: break
 	check(pan_matched and car_matched, "VR base follows the translated case pan and moves to the car")
+	check(saw_payout and payout_in_frame,"expanding payout stays inside the visible panel")
 	check(steady and native_moved, "car seat and score stay fixed while the desktop camera shakes")
 	var eye: XRCamera3D = mod.rig.get_node("Head")
 	var old_eye := eye.transform
