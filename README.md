@@ -1,8 +1,8 @@
 # Buckshot Roulette VR
 
-[![Two tracked hands turning the inverter dial. Watch the VR 2.0 trailer.](docs/media/trailer.jpg)](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/download/v2.0.0/Buckshot-Roulette-VR-2.0-Trailer.mp4)
+[![Two tracked hands turning the inverter dial. Watch the VR 2.0 trailer.](docs/media/trailer.jpg)](https://youtu.be/HD8zk-v5McY)
 
-**[Download VR 2.0](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/latest/download/Buckshot-Roulette-VR.zip)** &nbsp; / &nbsp; [Trailer · 36 seconds](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/download/v2.0.0/Buckshot-Roulette-VR-2.0-Trailer.mp4) &nbsp; / &nbsp; [Gesture guide](docs/install.md#full-interactions) &nbsp; / &nbsp; [Debug VR Mod](#debug-vr-mod)
+**[Download VR 2.0](https://github.com/KMielnik/Buckshot-Roulette-VR-Mod/releases/latest/download/Buckshot-Roulette-VR.zip)** &nbsp; / &nbsp; [Watch on YouTube · 43 seconds](https://youtu.be/HD8zk-v5McY) &nbsp; / &nbsp; [Gesture guide](docs/install.md#full-interactions) &nbsp; / &nbsp; [Debug VR Mod](#debug-vr-mod)
 
 Walk through the club, sign the waiver with your fingertip and sit opposite the Dealer. Use the pointer for a relaxed run or switch to **Full** to handle all nine items. Feel the door kicks, cuffs and revival heartbeat through your controllers.
 
