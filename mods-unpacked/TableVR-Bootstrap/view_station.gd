@@ -12,6 +12,8 @@ const DEADZONE := 0.22
 const WALK_SPEED_M_S := 1.95
 
 var desk: Transform3D
+var comfort_cut := false
+var speed := 1.0
 var station: Transform3D
 var table_locked := false
 var arriving := false
@@ -142,7 +144,7 @@ func update(stick: Vector2, delta: float, head_back := Vector3.ZERO, interaction
 		back = station.basis.z if back.length_squared() < .001 else back.normalized()
 		var force := clampf((stick.length() - DEADZONE) / (1.0 - DEADZONE), 0, 1)
 		var input := stick.normalized()
-		var travel := (Vector3.UP.cross(back)*input.x - back*input.y) * force * units * WALK_SPEED_M_S * minf(delta,.05)
+		var travel := (Vector3.UP.cross(back)*input.x - back*input.y) * force * units * speed * WALK_SPEED_M_S * minf(delta,.05)
 		# Slide along the room walls when one component is blocked.
 		_step(Vector3(travel.x,0,0))
 		_step(Vector3(0,0,travel.z))
@@ -259,6 +261,7 @@ func _advance_arrival(delta: float) -> void:
 	arrival_elapsed = minf(arrival_elapsed + minf(delta, 0.05), ARRIVAL_SECONDS)
 	var weight := smoothstep(0.0, ARRIVAL_SECONDS, arrival_elapsed)
 	station = arrival_start.interpolate_with(desk, weight)
+	if comfort_cut: station = desk if weight >= .5 else arrival_start
 	if arrival_elapsed >= ARRIVAL_SECONDS:
 		actor.advance(maxf(0, begin_game - actor.current_animation_position) + .001)
 		_release_timeline()

@@ -64,6 +64,15 @@ func _run() -> void:
 	mod.player_impact.player_hit.emit()
 	check(pulses.size() == n, "zero strength disables output")
 	bus.strength = 1.0
+	bus.impacts = 0.0
+	bus.cue(&"shot")
+	bus.heartbeat(1.0)
+	check(pulses.size() == n and bus.tails.is_empty(), "muted impacts suppress pulse and tails")
+	bus.actions = .5
+	bus.cue(&"key")
+	check(pulses.size() == n+1 and is_equal_approx(pulses.back()[2],.14), "interaction strength scales independently")
+	bus.impacts = 1.0
+	bus.actions = 1.0
 	bus.set_active(false)
 	bus.set_active(true)
 	bus.cue(&"shot")

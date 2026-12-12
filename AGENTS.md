@@ -16,7 +16,7 @@ Read README.md, CONTRIBUTING.md and docs/architecture.md before changing runtime
 - Route user actions through the existing dispatcher. The runtime owns VR presentation, tracking and input translation.
 - Keep head tracking independent of hands. Require a fresh input after focus loss, tracking loss, pause or a scene transition.
 - Restore every camera, canvas mask, material, process flag and simulation clock that the mod takes over.
-- The accepted direct interactions are keypad pokes and case latches. Items and shotgun decisions use the pointer.
+- Near touch covers keypad and CRT pokes, the waiver, dispenser, pill bottle and case latches. Inventory items and shotgun decisions use the pointer. Keep recordings and private previews outside Git.
 - Keep pause and world input mutually exclusive. The first-time unlock UI must render above the ending fade.
 - Use Godot 4.1.1 APIs. Verify engine or game assumptions against pinned sources or local retail evidence before changing them.
 - Keep startup, unsupported-host and layout-failure logs useful. Avoid per-frame or per-trigger logging in production.

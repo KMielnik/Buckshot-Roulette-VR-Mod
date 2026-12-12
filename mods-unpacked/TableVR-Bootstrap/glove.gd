@@ -27,9 +27,8 @@ func _ready() -> void:
 	if retail_hand.configure(tracker == &"right_hand", XRServer.world_scale):
 		shell.add_child(retail_hand)
 		wrist_in_grip = retail_hand.transform * retail_hand.get_bone_global_rest(retail_hand.find_bone("Bone")).origin
-		if tracker == &"right_hand":
-			var segment := retail_hand.open_index_segment()
-			_cache_index_ray(segment[0], segment[1])
+		var segment := retail_hand.open_index_segment()
+		_cache_index_ray(segment[0], segment[1])
 		print("[TableVR] ", tracker, " retail player hand")
 		return
 	retail_hand.free()
@@ -84,10 +83,9 @@ func _ready() -> void:
 	_pose(0, 0)
 	resting_shell = shell.transform
 	wrist_in_grip = resting_shell * Vector3(0, 0, .047)
-	if tracker == &"right_hand":
-		var base := shell.transform * knuckles[0].transform
-		var tip := base * tips[0].transform * Vector3(0, 0, -float(lengths[0]) * .49)
-		_cache_index_ray(base.origin, tip)
+	var base := shell.transform * knuckles[0].transform
+	var tip := base * tips[0].transform * Vector3(0, 0, -float(lengths[0]) * .49)
+	_cache_index_ray(base.origin, tip)
 	visible = false
 
 

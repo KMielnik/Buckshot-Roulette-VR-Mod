@@ -18,6 +18,9 @@ var press_source_revision: int
 var was_processing: bool
 var old_canvas_mask: int
 var hover_id := 0
+var focus_time := 0.0
+var marker_size := 1.0
+var assist := false
 var near_input: Node
 
 
@@ -61,7 +64,7 @@ func _on_select(phase: String) -> void:
 		press_source_revision = hand.source_revision
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not is_instance_valid(camera) or not is_instance_valid(manager):
 		return
 	if is_instance_valid(near_input) and near_input.tick(active and manager.cursor.cursor_visible):
@@ -80,19 +83,25 @@ func _physics_process(_delta: float) -> void:
 	var pose: Transform3D = press_pose if pending else hand.pointer_pose()
 	var query := PhysicsRayQueryParameters3D.create(pose.origin, pose.origin - pose.basis.z.normalized() * REACH)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if assist and is_instance_valid(near_input):
+		hit = near_input.assist_hit(pose, hit)
 	camera.set("result", hit)
 	manager.CheckPickupLerp()
 	manager.CheckInteractionBranch()
 	var branch = manager.activeInteractionBranch
-	marker.visible = branch != null and branch.interactionAllowed and not branch.interactionInvalid
+	marker.visible = not hit.is_empty() and branch != null and branch.interactionAllowed and not branch.interactionInvalid
 	if marker.visible and branch.interactionAlias in ["bathroom door", "backroom door"]:
 		marker.visible = false # Foot travel owns these two proximity triggers.
 	var target_id: int = branch.get_instance_id() if marker.visible else 0
 	if target_id != hover_id:
 		hover_id = target_id
 		if hover_id != 0:
+			focus_time = 0.0
 			target_entered.emit()
 	if marker.visible:
+		# Contract once onto an eligible target, without pulsing while held.
+		focus_time = minf(.13, focus_time + delta)
+		marker.scale = Vector3.ONE * marker_size * lerpf(1.48, 1.0, smoothstep(0,.13,focus_time))
 		marker.global_position = hit.position + hit.normal * 0.10
 	if pending:
 		pending = false

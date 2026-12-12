@@ -41,6 +41,30 @@ Use `--loader-zip <archive>` with the pinned BRMLNeo download to avoid fetching 
 
 `--rendered` runs the Vulkan renderer in a desktop window. The multiplayer suite can save native-content and screen-placement images with `--capture-dir <folder>`; keep that folder outside the source repository. Its preview uses an ordinary camera, not a real headset. The suite creates a local player instance without joining a lobby, so it does not prove online multiplayer compatibility.
 
+## Desktop and capture
+
+Run these commands from the checkout using the same `$game` as above. No headset, real lobby or changes to the Steam folder are required.
+
+```powershell
+python tests/retail.py $game --suite heaven
+python tests/retail.py $game --suite exit
+python tests/retail.py $game --suite desktop --smoke
+python tests/retail.py $game --suite desktop
+```
+
+Use the mouse to point, F to click, G for grip, Z/X to retract or extend, WASD to walk, arrows to look, Q/E to turn, P for pause and F10 to exit. Smoke mode checks the live menu ray and current camera, then exits. The interactive test emulates the right hand. Scripted takes can drive both independently.
+
+For a private preview choose a new empty directory outside the checkout. The capture uses Godot movie mode for the game mix and a separate 1920×1080 camera for the frame sequence. Keep all output, including the session AVI, outside version control and release packages.
+
+```powershell
+python -m pip install imageio-ffmpeg numpy
+$take = Join-Path $env:TEMP ("Buckshot-take-" + [guid]::NewGuid())
+python tests/retail.py $game --suite showcase --capture-dir $take
+python tools/showcase.py $take "$take/edits"
+```
+
+The edit uses real game footage with scripted poses and staged moments. Audio comes from the same run. During silent scene resets the edit carries the heartbeat and music across cuts and reuses an in-game impact sound. To add a take, call `start` with a unique name in `tests/retail_showcase.gd`, use `await take(...)` per frame, verify the expected native state, then add a source range to `CUT` or `QUICK` in `tools/showcase.py`. The stop frame is exclusive. Review timing and framing after changing a take.
+
 ## Headset acceptance
 
 1. From a fresh installation, use Options, Back and Start through the right pointer.
@@ -53,5 +77,9 @@ Use `--loader-zip <archive>` with the pinned BRMLNeo download to avoid fetching 
 8. Open the two case latches. Confirm the pan, car scale, fixed car seat and payout panel, free physical leaning, fresh-trigger continuation and first-win unlock text.
 9. Open pause with left Menu, change volume, resume and return to the title. Check the runtime-specific fallback where applicable.
 10. Open Multiplayer. Verify a fixed readable screen, native UI clicks and return to the immersive title. With a second player, test host and client roles, native free look, the non-pausing match menu, disconnect and a full match. Record these separately from the single-player result.
+
+11. Recenter after leaning, change height and reach, then relaunch and verify persistence. Check one snap per neutral return. Test fades at entry, victory and final defeat.
+12. Compare separate impact and interaction previews, including zero. Type with each hand, check direct waiver and dispenser use, then disable touch. Try both latches from your normal seated position.
+13. Check the hall lighting, table dust, text and optional pointer assistance. Check Retry and Exit with fresh triggers after the door transition.
 
 Record the headset, runtime and controller profile with results. Automated tests establish engine behavior. They do not certify comfort, stereo rendering or haptic strength on untested hardware.

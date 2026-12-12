@@ -32,8 +32,8 @@ func contact(target: Node) -> Vector3:
 	return hit.position if gestures._branch(hit) == target else position
 
 
-func fingertip(position: Vector3) -> void:
-	var glove = gestures.hands[1]
+func fingertip(position: Vector3, side := 1) -> void:
+	var glove = gestures.hands[side]
 	glove.global_position += position - (glove.global_transform * glove.index_ray.origin)
 	gestures.tick(true)
 
@@ -94,16 +94,41 @@ func _run() -> void:
 	pointer.set_active(true)
 	pointer._physics_process(0)
 	check(signature.markerIndex == 1, "focus restoration cannot repeat a resting key")
-	press_key(keys["b"])
+	var b := contact(keys["b"])
+	fingertip(b + Vector3.UP * .065 * units, 0)
+	fingertip(b - Vector3.UP * .006 * units, 0)
+	check(signature.markerIndex == 2 and signature.letterArray[1].text == "b", "left index types a native key")
+	fingertip(b + Vector3.UP * .065 * units, 0)
 	press_key(keys["backspace"])
 	check(signature.markerIndex == 1 and signature.letterArray[1].text == "", "withdrawal permits another key and backspace")
 	press_key(keys["enter"])
 	check(signature.fullstring == "a" and not keys["enter"].interactionAllowed, "enter calls the native signature")
 	var brief = pointer.manager.brief
+	var desk: Transform3D = mod.view_station.desk
 	brief.MainRoutine()
 	for frame in 800:
 		await get_tree().process_frame
+		mod.finale.deliver_case(desk,units)
 	await get_tree().physics_frame
+	var reach: Vector3 = desk.affine_inverse() * center(brief.intbranch_L) / units
+	check(absf(reach.z + .43) < .02, "latch depth is 43 cm from calibrated seat")
+	var target := contact(brief.intbranch_L)
+	var aim := desk.looking_at(target)
+	var direct: Dictionary = gestures._ray(aim.origin, aim.origin-aim.basis.z*units*2.)
+	check(gestures._branch(direct) == brief.intbranch_L and gestures.assist_hit(aim,direct) == direct, "assistance never overrides an exact hit")
+	var assisted := false
+	for i in range(-130,131):
+		var ray := aim.translated_local(Vector3.RIGHT*units*i*.001)
+		var primary: Dictionary = gestures._ray(ray.origin, ray.origin-ray.basis.z*units*2.)
+		if gestures._branch(primary) == brief.intbranch_L: continue
+		var candidate: Dictionary = gestures.assist_hit(ray,primary)
+		if gestures._branch(candidate) == brief.intbranch_L:
+			assisted = true
+			brief.intbranch_L.interactionAllowed = false
+			check(gestures.assist_hit(ray,primary) == primary, "assistance rejects locked controls")
+			brief.intbranch_L.interactionAllowed = true
+			break
+	check(assisted, "a small miss can acquire an isolated latch")
 	gestures.cancel()
 	grip_latch(0, brief.intbranch_L)
 	check(brief.latchRaisedL and not brief.latchRaisedR, "left grip opens only its latch")
@@ -113,6 +138,10 @@ func _run() -> void:
 		await get_tree().process_frame
 	mod.finale.open_if_ready(true)
 	check(mod.finale.active and brief.anim_lid.current_animation == "open", "both latches open the case without another input")
+	var tray = mod.finale.tray
+	var home: Vector3 = mod.finale.tray_home
+	mod._detach()
+	check(tray.position.is_equal_approx(home), "detaching restores the unmodified tray")
 	for tracker in tracks:
 		XRServer.remove_tracker(tracker)
 	print("NEAR_QA failures=", failures)

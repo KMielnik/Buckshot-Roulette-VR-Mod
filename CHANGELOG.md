@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — local candidate
+
+- Save seat, turning, walk speed, comfort fades, text, touch and separate feedback settings. Add pause recenter and stereo Retry and Exit.
+- Bring the cash case to the seated player. Enable both index fingers and optional palm actions, with pointer fallback.
+- Add local hallway lighting, optional dust in the table light, a focus cue and optional small-target assistance.
+- Add offline desktop controls and a private widescreen capture workflow for contributors.
+
 ## 1.0.3 — 2026-11-06
 
 - Hold the winning car seat and payout panel steady while retaining physical head movement and the original case transition.

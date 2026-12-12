@@ -9,6 +9,7 @@ const PlayerImpact := preload("res://mods-unpacked/TableVR-Bootstrap/player_impa
 const Haptics := preload("res://mods-unpacked/TableVR-Bootstrap/haptics.gd")
 const ActionFeedback := preload("res://mods-unpacked/TableVR-Bootstrap/action_feedback.gd")
 const Cuffs := preload("res://mods-unpacked/TableVR-Bootstrap/cuffs.gd")
+const TableAir := preload("res://mods-unpacked/TableVR-Bootstrap/table_air.gd")
 const TableText := preload("res://mods-unpacked/TableVR-Bootstrap/table_text.gd")
 const MenuBullets := preload("res://mods-unpacked/TableVR-Bootstrap/menu_bullets.gd")
 const RetailGrade := preload("res://mods-unpacked/TableVR-Bootstrap/retail_grade.gd")
@@ -16,6 +17,16 @@ const Finale := preload("res://mods-unpacked/TableVR-Bootstrap/finale.gd")
 const PauseMenu := preload("res://mods-unpacked/TableVR-Bootstrap/pause_menu.gd")
 const NearInput := preload("res://mods-unpacked/TableVR-Bootstrap/near_input.gd")
 const ScreenMode := preload("res://mods-unpacked/TableVR-Bootstrap/screen_mode.gd")
+const Preferences := preload("res://mods-unpacked/TableVR-Bootstrap/preferences.gd")
+const Comfort := preload("res://mods-unpacked/TableVR-Bootstrap/comfort.gd")
+const Afterlife := preload("res://mods-unpacked/TableVR-Bootstrap/afterlife.gd")
+const HEAVEN := "res://scenes/heaven.tscn"
+var prefs := Preferences.new()
+var comfort: Comfort
+var afterlife: Afterlife
+var snap_ready := false
+var end_start := Transform3D.IDENTITY
+var end_time := 0.0
 const MENU := "res://scenes/menu.tscn"
 const MAIN := "res://scenes/main.tscn"
 const TEST_ROOM := "res://tests/room.tscn"
@@ -36,6 +47,9 @@ var haptics: Haptics
 var action_feedback: ActionFeedback
 var cuffs: Cuffs
 var table_text: TableText
+var air: TableAir
+var hall_light: OmniLight3D
+var stair_light: OmniLight3D
 var menu_bullets: MenuBullets
 var grade: RetailGrade
 var finale: Finale
@@ -69,6 +83,7 @@ func _ready() -> void:
 		if globals == null or globals.get("version_to_check") != "v2.2.0.6":
 			print("[TableVR] unsupported game")
 			return
+	prefs.restore()
 	print("[TableVR] host accepted")
 	xr = XRServer.find_interface("OpenXR") as OpenXRInterface
 	if xr == null or not (xr.is_initialized() or xr.initialize()):
@@ -91,7 +106,7 @@ func _process(delta: float) -> void:
 	if scene != inspected_scene:
 		_detach()
 		inspected_scene = scene
-		if scene.scene_file_path == target_scene or (target_scene == MENU and (scene.scene_file_path == MAIN or scene.scene_file_path in MP_SCENES)):
+		if scene.scene_file_path == target_scene or (target_scene == MENU and (scene.scene_file_path in [MAIN, HEAVEN] or scene.scene_file_path in MP_SCENES)):
 			var camera := scene.get_viewport().get_camera_3d() if scene.scene_file_path in MP_SCENES else scene.get_node_or_null("Camera") as Camera3D
 			if camera != null and camera.is_current() and not camera.get_viewport().use_xr:
 				_attach(scene, camera)
@@ -106,9 +121,17 @@ func _process(delta: float) -> void:
 		var paused := is_instance_valid(pause_menu) and pause_menu.opened
 		var playing := ready and not paused
 		if is_instance_valid(finale):
+			if view_station.table_locked: finale.deliver_case(prefs.seat(view_station.desk, view_station.units), view_station.units)
 			finale.open_if_ready(playing)
 		var ending := is_instance_valid(finale) and finale.active
+		if is_instance_valid(comfort): comfort.hide()
+		if is_instance_valid(afterlife):
+			afterlife.update(playing, delta, prefs.values.fade)
+			station_frame = afterlife.station
+			comfort.shade(afterlife.fade)
 		if ending:
+			if not ending_calibrated: end_start = Transform3D(Basis(Vector3.UP, _yaw(head.global_transform.basis)), head.global_position)
+			if playing: end_time += delta
 			if finale.in_car():
 				var car_units := view_station.units * Finale.CAR_UNITS_RATIO
 				if not is_equal_approx(car_units, XRServer.world_scale):
@@ -118,6 +141,11 @@ func _process(delta: float) -> void:
 					rig.get_node("LeftGlove").rescale_for_scene(ratio)
 					rig.get_node("RightGlove").rescale_for_scene(ratio)
 			station_frame = finale.camera_frame(delta if playing else 0.0)
+			if prefs.values.fade and not finale.in_car():
+				# Hold the current seat through the long scripted pan, then cover
+				# the change of set. The native ending still owns music and score.
+				station_frame = end_start
+				comfort.shade(smoothstep(9.9,10.6,end_time))
 		elif view_station != null:
 			var can_interact := playing
 			var was_arriving := view_station.arriving
@@ -130,6 +158,17 @@ func _process(delta: float) -> void:
 				view_station.start_from_eye(head.global_position, _yaw(head.global_transform.basis))
 				_calibrate(head)
 				station_frame = view_station.station
+			if view_station.table_locked:
+				station_frame = prefs.seat(view_station.desk, view_station.units)
+			elif view_station.arriving:
+				var progress := view_station.arrival_elapsed / ViewStation.ARRIVAL_SECONDS
+				var seat := prefs.seat(view_station.desk, view_station.units)
+				if view_station.comfort_cut:
+					if progress >= .5: station_frame = seat
+					comfort.transition(progress)
+				else:
+					station_frame.origin += (seat.origin - view_station.desk.origin) * smoothstep(0,1,progress)
+		if paused and is_instance_valid(comfort): comfort.hide()
 		if focused and needs_anchor:
 			var tracker := XRServer.get_tracker(&"head")
 			if tracker != null and tracker.has_pose(&"default"):
@@ -137,7 +176,7 @@ func _process(delta: float) -> void:
 				_align(station_frame, calibration)
 				needs_anchor = false
 				print("[TableVR] head calibrated")
-		elif view_station != null and not needs_anchor and not ending:
+		elif (view_station != null or is_instance_valid(afterlife)) and not needs_anchor and not ending:
 			_align(station_frame, calibration)
 		if ending and focused and not needs_anchor:
 			if not ending_calibrated:
@@ -158,13 +197,22 @@ func _process(delta: float) -> void:
 		rig.get_node("Right").sample(playing and not bound)
 		rig.get_node("LeftGlove").sample(playing or (paused and ready))
 		rig.get_node("RightGlove").sample(playing or (paused and ready))
+		if not paused and (not prefs.values.beam or (view_station != null and not view_station.table_locked and view_station.opened[0])):
+			rig.get_node("Right/Direction").hide()
 		if is_instance_valid(menu_panel):
 			if menu_panel is ScreenMode: menu_panel.update_screen(playing)
 			menu_panel.update_pointer(playing)
 		if is_instance_valid(world_pointer):
-			world_pointer.set_active(playing and not ending and not bound and view_station.sequence < 0)
+			if is_instance_valid(afterlife):
+				world_pointer.set_active(playing and afterlife.manager.intbranch_heavendoor.interactionAllowed)
+			else:
+				world_pointer.set_active(playing and not ending and not bound and view_station.sequence < 0)
 		if is_instance_valid(table_text):
 			table_text.set_active(playing and not ending and view_station.table_locked)
+		if is_instance_valid(hall_light):
+			hall_light.visible = not view_station.table_locked and not ending
+			stair_light.visible = hall_light.visible
+		if is_instance_valid(air): air.visible = prefs.values.dust and playing and not ending and view_station.table_locked
 		if is_instance_valid(player_impact):
 			player_impact.in_ending = ending
 			player_impact.set_active(playing)
@@ -173,9 +221,14 @@ func _process(delta: float) -> void:
 func _attach(scene: Node, camera: Camera3D) -> void:
 	var in_game := scene.scene_file_path == MAIN
 	var interaction := scene.get_node_or_null("standalone managers/interaction manager")
-	if in_game and (interaction == null or interaction.get("mouseRay") != camera or not interaction.has_method("MainInteractionEvent")):
+	if (in_game or scene.scene_file_path == HEAVEN) and (interaction == null or interaction.get("mouseRay") != camera or not interaction.has_method("MainInteractionEvent")):
 		print("[TableVR] unsupported main interaction layout")
 		return
+	if scene.scene_file_path == HEAVEN:
+		var heaven := scene.get_node_or_null("standalone managers/heaven manager")
+		if heaven == null or heaven.buttonArray.size() != 2 or not heaven.animator.has_animation("move"):
+			print("[TableVR] unsupported final defeat layout")
+			return
 	if in_game:
 		var world_size = ProjectSettings.get_setting("buckshot_vr/world_size", DEFAULT_WORLD_SIZE)
 		var units := gameplay_units_per_metre(world_size)
@@ -195,6 +248,9 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 	haptics = Haptics.new()
 	rig.add_child(haptics)
 	haptics.mount(rig)
+	if in_game or scene.scene_file_path == HEAVEN:
+		comfort = Comfort.new()
+		rig.get_node("Head").add_child(comfort)
 	_align(view_station.station if in_game else camera.global_transform, Transform3D.IDENTITY)
 	rig.get_node("Head").make_current()
 	viewport.use_xr = true
@@ -220,13 +276,43 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 		if exit_node != null and exit_node.has_method("ExitGame"):
 			pause_menu = PauseMenu.new()
 			rig.add_child(pause_menu)
+			pause_menu.prefs = prefs
 			pause_menu.mount(rig, exit_node)
+			pause_menu.recenter.connect(_recenter)
+			pause_menu.changed.connect(_settings)
 		cuffs = Cuffs.new()
 		rig.add_child(cuffs)
 		if not cuffs.mount(scene, rig):
 			cuffs.queue_free()
 			cuffs = null
 			print("[TableVR] cuff layout unavailable")
+		# A dim warm bounce at the railing separates the hands and the
+		# bystander from the dark club. It never follows the head.
+		var ember := scene.get_node_or_null("smoking dude/particle_smoking dude") as Node3D
+		if ember != null:
+			hall_light = OmniLight3D.new()
+			rig.add_child(hall_light)
+			hall_light.top_level = true
+			hall_light.global_position = ember.global_position + Vector3(-4.4,1.5,-7.2)
+			hall_light.omni_range = 17.0
+			hall_light.omni_attenuation = .85
+			hall_light.light_color = Color(1,.57,.34)
+			hall_light.light_energy = 1.55
+			hall_light.hide()
+			# Cool bounce from below the walkway, between the first door
+			# and the railing. Local lights never illuminate the table.
+			stair_light = OmniLight3D.new()
+			rig.add_child(stair_light)
+			stair_light.top_level = true
+			stair_light.global_position = view_station.centers[0].lerp(ember.global_position,.39) + Vector3(0,6.0,-7.0)
+			stair_light.omni_range = 34.0
+			stair_light.omni_attenuation = .70
+			stair_light.light_color = Color(.62,.71,1)
+			stair_light.light_energy = 1.3
+			stair_light.hide()
+		air = TableAir.new()
+		rig.add_child(air)
+		air.mount(view_station.desk, view_station.units)
 		table_text = TableText.new()
 		rig.add_child(table_text)
 		if not table_text.mount(scene, view_station.desk, view_station.units):
@@ -260,6 +346,17 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			player_impact.player_hit.connect(haptics.cue.bind(&"hit"))
 			player_impact.revived.connect(haptics.cue.bind(&"revival"))
 			player_impact.heartbeat.connect(haptics.heartbeat)
+	elif scene.scene_file_path == HEAVEN:
+		afterlife = Afterlife.new()
+		rig.add_child(afterlife)
+		afterlife.mount(scene, camera, rig.get_node("Right"))
+		afterlife.feedback.connect(haptics.cue)
+		world_pointer = WorldPointer.new()
+		rig.add_child(world_pointer)
+		world_pointer.mount(camera, interaction, rig.get_node("Right"))
+		world_pointer.target_entered.connect(haptics.cue.bind(&"hover"))
+		world_pointer.selected.connect(haptics.world_press)
+		world_pointer.marker_size = .24
 	elif scene.scene_file_path in MP_SCENES:
 		menu_panel = ScreenMode.new()
 		rig.add_child(menu_panel)
@@ -280,6 +377,7 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 				menu_bullets.queue_free()
 				menu_bullets = null
 				print("[TableVR] menu casing layout unavailable")
+	_settings("")
 	needs_anchor = true
 	# The rig is the last scene child and leaves before native UI/cameras.
 	# Release captured GUI state while those original nodes are still in-tree.
@@ -313,11 +411,38 @@ func _calibrate(head: XRCamera3D) -> void:
 	turn_shift = Vector3.ZERO
 
 
+func _settings(key: String) -> void:
+	haptics.impacts = prefs.values.impacts / 100.0
+	haptics.actions = prefs.values.actions / 100.0
+	if key in ["actions","impacts"] and focused: haptics.preview(key == "impacts")
+	if view_station != null and is_instance_valid(world_pointer):
+		view_station.speed = prefs.values.speed / 100.0
+		view_station.comfort_cut = prefs.values.fade
+		world_pointer.near_input.enabled_touch = prefs.values.touch
+		world_pointer.assist = prefs.values.assist
+		if is_instance_valid(table_text):
+			for label in [table_text.dialogue, table_text.description]:
+				label.pixel_size = .00088 * view_station.units * prefs.values.text / 100.0
+	if key == "turn": snap_ready = false
+
+
+func _recenter() -> void:
+	var head: XRCamera3D = rig.get_node("Head")
+	_calibrate(head)
+	if is_instance_valid(finale) and finale.active and not finale.in_car():
+		end_start = Transform3D(Basis(Vector3.UP, _yaw(head.global_transform.basis)), head.global_position)
+
+
 func _turn(axis: float, delta: float, head: XRCamera3D) -> void:
 	if absf(axis) <= ViewStation.DEADZONE:
+		snap_ready = true
 		return
 	var strength := inverse_lerp(ViewStation.DEADZONE, 1.0, minf(1.0, absf(axis)))
 	var angle := -signf(axis) * deg_to_rad(TURN_DEGREES_PER_SECOND) * strength * minf(delta, .05)
+	if prefs.values.turn != 0:
+		if not snap_ready or absf(axis) < .68: return
+		snap_ready = false
+		angle = -signf(axis) * deg_to_rad(15.0 * prefs.values.turn)
 	# Rotate about the current head even if the player has leaned away from calibration.
 	var lean := rig.global_transform.basis * (head.position - calibration.origin)
 	turn_shift += lean - lean.rotated(Vector3.UP, angle)
@@ -399,6 +524,11 @@ func _detach() -> void:
 		# The scene camera may already be outside the tree when scene.tree_exiting fires.
 		viewport.canvas_cull_mask = world_pointer.old_canvas_mask
 		world_pointer = null
+	if is_instance_valid(afterlife): afterlife.unmount()
+	afterlife = null
+	comfort = null
+	end_time = 0.0
+	snap_ready = false
 	if is_instance_valid(player_impact):
 		player_impact.unmount()
 		player_impact = null
@@ -423,6 +553,9 @@ func _detach() -> void:
 		rig.get_node("Right").sample(false)
 		rig.queue_free()
 	rig = null
+	hall_light = null
+	stair_light = null
+	air = null
 	view_station = null
 	stick_yaw = 0.0
 	turn_shift = Vector3.ZERO

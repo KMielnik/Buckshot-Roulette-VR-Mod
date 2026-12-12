@@ -16,7 +16,10 @@ The original game retains shell order, inventory, damage, turn decisions, animat
 | view_station.gd / walk_area.gd | Walking within runtime room geometry, proximity kicks, desk glide and a stable table anchor |
 | hand.gd / glove.gd / retail_hand.gd | Independent aim/grip poses, trigger rearming, runtime player meshes and index alignment |
 | world_pointer.gd | First-hit physics query, retail hover and guarded interaction dispatch |
-| near_input.gd | Swept fingertip keys and grip-operated case latches |
+| near_input.gd | Swept index contacts on both hands, grip actions and small-target assistance |
+| preferences.gd / comfort.gd | Bounded local preferences and a stereo transition cover |
+| afterlife.gd | Door, level head anchor, translated native choices and fresh-trigger gate |
+| table_air.gd | One local multimesh in the pool of table light with its own random generator |
 | menu_panel.gd / pause_menu.gd | Original title canvas in stereo and a separate in-game pause panel |
 | table_text.gd | Localized dealer dialogue and current item description |
 | cuffs.gd | Visible wrists held against the retail rail through the cuff animation |
@@ -38,7 +41,9 @@ Focus loss, controller loss, pause and detach clear pending presses. Menu input 
 
 The intro derives walkable floors, door placement and kick timings from the installed scene. Entry into the room produces a short glide to the authored seated height, ten centimetres behind the original home socket. At the table, ordinary camera socket changes leave the VR base steady while physical head movement continues.
 
-The cash-case pan explicitly takes camera ownership. The mod follows the authored transition, then captures the first car pose as a fixed anchor for both the rig and the score panel. The native looping shake continues only on the desktop camera. The car uses different geometry units, so the covered cut changes units per metre and the tracking/hand offsets by the measured 0.1335 ratio. The same case has consistent physical width before and after the cut.
+The case adapter reads the end of the installed carrier animation and shifts its child tray during delivery. This keeps both native collision bodies, cash and lid together. The target depth is 43 cm from the calibrated seat. Detach restores the local transform. The pan inherits the same offset until the car cut. Comfort mode keeps the seat still and covers that cut instead.
+
+The cash-case pan normally takes camera ownership. The mod follows the authored transition, then captures the first car pose as a fixed anchor for both the rig and the score panel. The native looping shake continues only on the desktop camera. The car uses different geometry units, so the covered cut changes units per metre and the tracking/hand offsets by the measured 0.1335 ratio. The same case has consistent physical width before and after the cut.
 
 Original score labels, the continue prompt and the first-win unlock label share a filtered canvas viewport. A glyph outline keeps the score readable over the car. The unlock label renders above the black exit fade.
 

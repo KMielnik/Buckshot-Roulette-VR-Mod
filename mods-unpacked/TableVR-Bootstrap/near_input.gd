@@ -9,10 +9,11 @@ var pointer: Node
 var station: RefCounted
 var hands: Array[XRController3D] = []
 var grip_armed := [false, false]
-var previous_tip := Vector3.ZERO
-var have_tip := false
-var key_contact := false
-var contact_position := Vector3.ZERO
+var enabled_touch := true
+var previous_tip := [Vector3.ZERO, Vector3.ZERO]
+var have_tip := [false, false]
+var key_contact := [false, false]
+var contact_position := [Vector3.ZERO, Vector3.ZERO]
 
 
 func mount(world_pointer: Node, rig: XROrigin3D, view_station: RefCounted) -> void:
@@ -23,12 +24,12 @@ func mount(world_pointer: Node, rig: XROrigin3D, view_station: RefCounted) -> vo
 
 func cancel() -> void:
 	grip_armed.fill(false)
-	have_tip = false
-	key_contact = false
+	have_tip.fill(false)
+	key_contact.fill(false)
 
 
 func tick(enabled: bool) -> bool:
-	if not enabled or not station.table_locked:
+	if not enabled or not enabled_touch or station.arriving:
 		cancel()
 		return false
 	var consumed := false
@@ -36,9 +37,8 @@ func tick(enabled: bool) -> bool:
 		var hand := hands[side]
 		if not hand.get_has_tracking_data():
 			grip_armed[side] = false
-			if side == 1:
-				have_tip = false
-				key_contact = false
+			have_tip[side] = false
+			key_contact[side] = false
 			continue
 		var squeeze := hand.get_float(&"grip")
 		if squeeze <= GRIP_RELEASE:
@@ -47,10 +47,9 @@ func tick(enabled: bool) -> bool:
 			grip_armed[side] = false
 			if not consumed and not pointer.hand.held:
 				consumed = _latch(side)
-		if side == 1:
-			var tip: Vector3 = hand.global_transform * hand.index_ray.origin
-			var can_poke: bool = not consumed and hand.get_float(&"trigger") < 0.35 and not pointer.hand.held
-			consumed = _poke(tip, can_poke) or consumed
+		var tip: Vector3 = hand.global_transform * hand.index_ray.origin
+		var can_poke: bool = not consumed and hand.get_float(&"trigger") < 0.35 and not pointer.hand.held
+		consumed = _poke(tip, can_poke, side) or consumed
 	return consumed
 
 
@@ -75,12 +74,41 @@ func _allowed(branch: Node) -> bool:
 	return is_instance_valid(branch) and branch.interactionAllowed and not branch.interactionInvalid
 
 
+# Four rays less than half a degree from centre. Never switch from an eligible direct
+# hit, cross a foreground surface or guess between adjacent controls.
+func assist_hit(pose: Transform3D, direct: Dictionary) -> Dictionary:
+	var direct_target := _branch(direct)
+	# The inactive lid collider extends beyond both clasps.
+	if direct_target != null and (direct_target.interactionAlias != "briefcase lid" or _allowed(direct_target)):
+		return direct
+	var units := XRServer.world_scale
+	var limit := 2.0 * units
+	if not direct.is_empty():
+		limit = minf(limit, pose.origin.distance_to(direct.position))
+	var choice: Node
+	var best := direct
+	for offset in [pose.basis.x, -pose.basis.x, pose.basis.y, -pose.basis.y]:
+		var aim: Vector3 = (-pose.basis.z + .007 * offset).normalized()
+		var hit := _ray(pose.origin, pose.origin + aim * limit)
+		var target := _branch(hit)
+		if target == null or target == direct_target: continue
+		if direct_target != null and target.interactionAlias not in ["latch left", "latch right"]: return direct
+		if not _allowed(target) or target.interactionAlias not in ["signature machine button", "crt button", "latch left", "latch right"]:
+			return direct
+		if choice != null and choice != target: return direct
+		choice = target
+		best = hit
+	return best
+
+
 func _latch(side: int) -> bool:
 	var hand := hands[side]
 	var units := XRServer.world_scale
 	var palm := hand.global_position - hand.global_transform.basis.y.normalized() * 0.045 * units
 	var hit := _ray(palm + Vector3.UP * 0.04 * units, palm - Vector3.UP * 0.085 * units)
 	var branch := _branch(hit)
+	if _allowed(branch) and branch.interactionAlias in ["release form on table", "briefcase intake", "pill bottle"]:
+		return pointer.commit_near(hit, branch, side)
 	if not _allowed(branch) and side == 1 and pointer.hand.can_point():
 		var aim: Transform3D = pointer.hand.pointer_pose()
 		hit = _ray(aim.origin, aim.origin - aim.basis.z * 2.0 * units)
@@ -90,21 +118,21 @@ func _latch(side: int) -> bool:
 	return pointer.commit_near(hit, branch, side)
 
 
-func _poke(tip: Vector3, can_press: bool) -> bool:
+func _poke(tip: Vector3, can_press: bool, side: int) -> bool:
 	var units := XRServer.world_scale
-	if key_contact and tip.distance_to(contact_position) > KEY_WITHDRAW_METRES * units:
-		key_contact = false
-	var last_tip := previous_tip
-	previous_tip = tip
-	var had_tip := have_tip
-	have_tip = true
-	if not can_press or not had_tip or key_contact or tip.distance_to(last_tip) > MAX_POKE_STEP_METRES * units:
-		return key_contact
+	if key_contact[side] and tip.distance_to(contact_position[side]) > KEY_WITHDRAW_METRES * units:
+		key_contact[side] = false
+	var last_tip: Vector3 = previous_tip[side]
+	previous_tip[side] = tip
+	var had_tip: bool = have_tip[side]
+	have_tip[side] = true
+	if not can_press or not had_tip or key_contact[side] or tip.distance_to(last_tip) > MAX_POKE_STEP_METRES * units:
+		return key_contact[side]
 	var hit := _ray(last_tip, tip)
 	var key := _branch(hit)
-	if not _allowed(key) or key.interactionAlias != "signature machine button" or hit.normal == Vector3.ZERO:
+	if not _allowed(key) or key.interactionAlias not in ["signature machine button", "crt button"] or hit.normal == Vector3.ZERO:
 		return false
-	if pointer.commit_near(hit, key):
-		key_contact = true
-		contact_position = hit.position
-	return key_contact
+	if pointer.commit_near(hit, key, side):
+		key_contact[side] = true
+		contact_position[side] = hit.position
+	return key_contact[side]

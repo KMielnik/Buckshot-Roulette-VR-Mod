@@ -77,6 +77,11 @@ func _run() -> void:
 		click.pressed = down
 		screen._send_gui(click)
 	check(not lobby_ui.lobby.viewing_popup, "screen pointer closes the native popup through its own button")
+	# Finish the original popup's dismissal before leaving the lobby.
+	screen._move(screen.OUTSIDE)
+	for tick in 150:
+		await get_tree().process_frame
+		mod._process(1./90.)
 	await enter("res://multiplayer/scenes/buffer_scene.tscn")
 	check(mod.menu_panel is Screen, "intermediate multiplayer scene also retains an XR screen")
 	await enter("res://multiplayer/scenes/mp_main.tscn")

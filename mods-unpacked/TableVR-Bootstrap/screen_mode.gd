@@ -123,9 +123,10 @@ func _send_gui(event: InputEvent) -> void:
 func unmount() -> void:
 	if menu_down and is_instance_valid(root_view): _menu_event(false)
 	if look_down and is_instance_valid(root_view): _look_event(false)
-	# Release the shared world before the native scene removes its cameras and
-	# environment. A render viewport must not outlive those scene-owned objects.
-	if is_instance_valid(surface):
+	# On explicit detach, release the shared world while the viewport is live.
+	# In tree_exiting its children have already left. Replacing worlds on a
+	# detached SubViewport can crash the 4.1.1 renderer during scene changes.
+	if is_instance_valid(surface) and surface.is_inside_tree():
 		surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		if is_instance_valid(capture):
 			capture.clear_current(false)

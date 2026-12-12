@@ -1,7 +1,23 @@
 extends Node3D
 
-const WIDTH := .85
-const ROW := .112
+signal recenter
+signal changed(key: String)
+const WIDTH := 1.02
+const PAGES := {
+	"Seat": ["height", "reach", "Recenter now", "Reset seat", "Back"],
+	"Movement": ["turn", "speed", "fade", "Back"],
+	"Feedback": ["impacts", "actions", "Back"],
+	"Display": ["text", "beam", "touch", "dust", "assist", "Back"]
+}
+const TITLES := {"height":"Height", "reach":"Closer", "turn":"Turn", "speed":"Walk",
+	"fade":"Comfort fade", "impacts":"Impacts", "actions":"Interactions",
+	"text":"Text size", "beam":"Pointer beam", "touch":"Near touch", "dust":"Dust in light", "assist":"Aim assist"}
+var prefs
+var page := ""
+var save_failed := false
+var direction := 1
+var press_direction := 1
+const ROW := .092
 var opened := false
 var options := false
 var previous_pause := false
@@ -25,20 +41,20 @@ func mount(origin: XROrigin3D, native_exit: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var mesh_instance := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(WIDTH, .75)
+	quad.size = Vector2(WIDTH, .82)
 	var backing := StandardMaterial3D.new()
 	backing.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	backing.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	backing.albedo_color = Color(.08, .055, .044, .98)
+	backing.albedo_color = Color(.055, .038, .029, .97)
 	backing.no_depth_test = true
 	backing.render_priority = 10
 	quad.material = backing
 	mesh_instance.mesh = quad
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh_instance)
-	heading = _label(.265, 54)
-	for i in 4:
-		rows.append(_label(.13 - i * ROW, 40))
+	heading = _label(.335, 46)
+	for i in 7:
+		rows.append(_label(.232 - i * ROW, 38))
 	dot = MeshInstance3D.new()
 	var ball := SphereMesh.new()
 	ball.radius = .005
@@ -56,7 +72,8 @@ func _label(y: float, size: int) -> Label3D:
 	label.font_size = size
 	label.pixel_size = .00085
 	label.position = Vector3(0,y,.004)
-	label.outline_size = 0
+	label.outline_size = 3
+	label.outline_modulate = Color(.015,.01,.01)
 	label.no_depth_test = true
 	label.render_priority = 12
 	add_child(label)
@@ -65,7 +82,22 @@ func _label(y: float, size: int) -> Label3D:
 func _draw() -> void:
 	var volume := roundi(clampf(db_to_linear(AudioServer.get_bus_volume_db(0)), 0, 1) * 100)
 	heading.text = "Session volume   %d%%" % volume if options else "Paused"
-	var labels := ["Volume down", "Volume up", "Back"] if options else ["Resume", "Options", "Main menu", "Quit to desktop"]
+	var labels := ["Volume down", "Volume up", "Back", "Seat", "Movement", "Feedback", "Display"] if options else ["Resume", "Options", "Main menu", "Quit to desktop", "Recenter now"]
+	if not page.is_empty():
+		heading.text = page.to_upper() + "   /   LEFT  âˆ’     RIGHT  +"
+		labels = []
+		for key in PAGES[page]:
+			if not TITLES.has(key):
+				labels.append(key)
+				continue
+			var value = prefs.values[key]
+			var display := str(value) + "%"
+			if key in ["height", "reach"]: display = "%+d cm" % value
+			elif key == "turn": display = ["Smooth", "15Â°", "30Â°", "45Â°"][value]
+			elif value is bool: display = "On" if value else "Off"
+			labels.append("â€¹    " + TITLES[key] + "   " + display + "    â€º")
+	if save_failed: heading.text = "Session only  /  save failed"
+	heading.modulate = Color(.95,.60,.28)
 	for i in rows.size():
 		rows[i].visible = i < labels.size()
 		if rows[i].visible:
@@ -89,6 +121,7 @@ func show_pause() -> void:
 	Engine.time_scale = 0.0
 	opened = true
 	options = false
+	page = ""
 	_reset_selection()
 	_place()
 	_draw()
@@ -143,7 +176,8 @@ func _pointer(ray: Transform3D, trigger: bool) -> void:
 	dot.hide()
 	if dir.z < -.00001 and start.z > 0:
 		var pos := start + dir * (-start.z / dir.z)
-		if absf(pos.x) < WIDTH / 2 and absf(pos.y) < .375:
+		if absf(pos.x) < WIDTH / 2 and absf(pos.y) < .41:
+			direction = -1 if pos.x < 0 else 1
 			dot.position = Vector3(pos.x,pos.y,.008)
 			dot.show()
 			for i in rows.size():
@@ -156,12 +190,39 @@ func _pointer(ray: Transform3D, trigger: bool) -> void:
 		return
 	if trigger and not down:
 		pressed_row = hit
+		press_direction = direction
 	elif down and not trigger and hit >= 0 and pressed_row == hit:
 		_activate(hit)
 	down = trigger
 
 func _activate(row: int) -> void:
+	if not page.is_empty():
+		var key: String = PAGES[page][row]
+		if key == "Back": page = ""
+		elif key == "Recenter now":
+			close_pause()
+			recenter.emit()
+			return
+		else:
+			if key == "Reset seat":
+				prefs.values.height = 0
+				prefs.values.reach = 0
+			else:
+				var value = prefs.values[key]
+				var step := 2 if key in ["height", "reach"] else (5 if key == "speed" else 10)
+				if key == "turn": value = wrapi(value + press_direction, 0, 4)
+				elif value is bool: value = not value
+				else: value += step * press_direction
+				prefs.set_option(key, value)
+			save_failed = not prefs.save()
+			changed.emit(key)
+		_draw()
+		return
 	if options:
+		if row >= 3:
+			page = ["Seat", "Movement", "Feedback", "Display"][row - 3]
+			_draw()
+			return
 		if row == 2: options = false
 		else:
 			var amount := db_to_linear(AudioServer.get_bus_volume_db(0))
@@ -177,6 +238,9 @@ func _activate(row: int) -> void:
 		2:
 			close_pause()
 			exit_manager.ExitGame()
+		4:
+			close_pause()
+			recenter.emit()
 		3:
 			close_pause()
 			get_tree().quit()

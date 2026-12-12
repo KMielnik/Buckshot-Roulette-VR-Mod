@@ -18,6 +18,11 @@ var blend := 0.0
 var continue_armed := false
 var car_frame := Transform3D.IDENTITY
 var car_anchored := false
+const CASE_REACH_M := .43
+var tray: Node3D
+var tray_home := Vector3.ZERO
+var tray_shift := Vector3.ZERO
+var delivered := false
 
 func mount(camera: Camera3D, interaction: Node) -> bool:
 	desk_camera = camera
@@ -32,6 +37,34 @@ func mount(camera: Camera3D, interaction: Node) -> bool:
 	if ending.animator_pan.current_animation == PAN or ending.animator_cam.current_animation == "camera loop car":
 		_started(PAN)
 	return true
+
+# The carrier animation moves its root. The tray beneath it owns the
+# visible case, both latch collision bodies and the lid. Slide all together
+# during delivery, before the game unlocks the controls.
+func deliver_case(seat: Transform3D, units: float) -> void:
+	if active or delivered or not brief.parent_machine.visible: return
+	var machine: AnimationPlayer = brief.anim_machine
+	var moving := machine.current_animation == "move to table"
+	if not moving and not brief.intbranch_L.interactionAllowed and not brief.intbranch_R.interactionAllowed:
+		return
+	if tray == null:
+		var parent := brief.intbranch_L.get_parent().get_parent() as Node3D
+		if parent == null or parent.get_parent() != brief.parent_machine or not parent.is_ancestor_of(brief.intbranch_R) or not parent.is_ancestor_of(brief.anim_lid):
+			return
+		var animation := machine.get_animation("move to table")
+		var track := animation.find_track(".:position", Animation.TYPE_VALUE)
+		if track < 0: return
+		var final_local: Vector3 = animation.track_get_key_value(track, animation.track_get_key_count(track)-1)
+		var destination: Vector3 = brief.parent_machine.get_parent_node_3d().to_global(final_local)
+		var at: Vector3 = brief.intbranch_L.get_parent().global_position + destination - brief.parent_machine.global_position
+		var distance := (seat.origin - at).dot(seat.basis.z)
+		tray_shift = seat.basis.z * clampf(distance - CASE_REACH_M * units, 0, units * 1.25)
+		tray = parent
+		tray_home = tray.position
+	var t := smoothstep(2.0,4.0,machine.current_animation_position) if moving else 1.0
+	tray.position = tray_home + brief.parent_machine.global_transform.basis.inverse() * (tray_shift * t)
+	delivered = t >= 1.0
+
 
 func open_if_ready(allowed: bool) -> void:
 	if allowed and not opened_lid and not active and brief.latchRaisedL and brief.latchRaisedR and brief.intbranch_lid.interactionAllowed and not brief.intbranch_lid.interactionInvalid:
@@ -53,6 +86,9 @@ func _started(clip: StringName) -> void:
 func camera_frame(delta: float) -> Transform3D:
 	blend = minf(1.0, blend + delta / .35)
 	var frame := desk_camera.global_transform.orthonormalized()
+	# Preserve the original viewing distance during the pan, even with
+	# the case closer. The car is a different set and has its own anchor.
+	if delivered and not in_car(): frame.origin += tray_shift
 	if in_car():
 		# Keep the authored car placement, but never inherit its looping shake.
 		# This runs after the native animation has evaluated its first frame.
@@ -143,6 +179,7 @@ func _make_score_panel() -> void:
 	add_child(panel)
 
 func unmount() -> void:
+	if is_instance_valid(tray): tray.position = tray_home
 	if is_instance_valid(ending) and is_instance_valid(ending.animator_pan) and ending.animator_pan.animation_started.is_connected(_started):
 		ending.animator_pan.animation_started.disconnect(_started)
 	for item in old_layers:

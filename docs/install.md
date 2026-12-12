@@ -36,6 +36,19 @@ Reinstalling the same release verifies its files. If verification reports modifi
 
 ## Settings
 
+Open **Pause → Options** in single player. Aim at the left or right half of a setting and click to decrease or increase it. Changes persist in the mod profile's `tablevr.cfg`. Volume lasts for this session.
+
+| Page | Controls |
+|---|---|
+| Seat | Adjust eye height by up to 20 cm and distance by 15 cm. Positive Closer values move you toward the table. Reset seat restores both defaults. |
+| Movement | Smooth turn or 15°, 30° or 45° steps. Release the stick between steps. Walk speed ranges from 50% to 125%. Comfort fade covers the change of seat, final defeat and victory pan. |
+| Feedback | Independent impacts and interaction levels from 0 to 100%. Impacts include kicks, shots, hits and revival beats. |
+| Display | Resize dialogue and descriptions, toggle beam, near touch, table dust or small-target assistance. Assistance is off by default. |
+
+Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The case slides toward that seat automatically. Squeeze a grip over each clasp or point and use the right trigger. After final defeat use the door, then point and click Retry or Exit.
+
+### Advanced settings
+
 Close the VR game and edit `versions\<version>\override.cfg` inside the installation folder.
 
 ```ini

@@ -27,12 +27,6 @@ The compatibility screen keeps those systems intact. Tests run on an offline dis
 4. Observe local shot/item/revival events for haptics. Keep tracked hands cosmetic and local initially. Remote hand synchronization would be a separate protocol feature.
 5. Test a modded host with an ordinary desktop client, then a modded client with an ordinary host. Cover all seat positions, player counts, denied actions, death/spectating, disconnects and a complete match before claiming immersive multiplayer support.
 
-## Other VR improvements worth testing
+## Local transition timing
 
-- A recenter control and small seated height/reach adjustments in the pause menu.
-- Optional snap turning and a comfort fade for forced story camera transitions.
-- In-game haptic strength, with separate impact and interaction levels.
-- A stereo retry/exit adapter for the final-defeat heaven scene.
-- Optional assistance for small pointer targets, with fresh-ray and native permission checks retained.
-
-Keep pointer-based item and shotgun interactions as the default. The accepted near interactions are keypad pokes and case latches; physical item grabbing is outside the current scope.
+The rendered offline test lets the lobby popup finish closing before it changes scenes. Forcing a scene change in the same frame as the simulated popup click produced a Windows access violation in testing. A headless and a rendered pass with normal dismissal completed. Treat immediate transitions as an open issue until reproduced or ruled out in normal play.

@@ -29,8 +29,12 @@ func _run() -> void:
 	if FileAccess.file_exists(ending.unlocker.savepath):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ending.unlocker.savepath))
 	var brief = finale.brief
+	mod.view_station._lock_table()
 	brief.MainRoutine()
-	for i in 800: await get_tree().process_frame
+	for i in 800:
+		await get_tree().process_frame
+		mod._process(1./90.)
+	check(finale.delivered and finale.tray_shift.length() > .5*mod.view_station.units, "case delivery extends toward the seated player")
 	check(brief.intbranch_L.interactionAllowed and brief.intbranch_R.interactionAllowed, "stock cash case enables both locks")
 	ending.roundManager.playerData.stat_shotsFired = 6
 	brief.OpenLatch("R")
@@ -53,7 +57,7 @@ func _run() -> void:
 		await get_tree().process_frame
 		mod._process(1./90.)
 		if tick == 220 and finale.active:
-			pan_matched = mod.rig.global_position.distance_to(mod.base_camera.global_position) < .02 and mod.rig.global_transform.basis.is_equal_approx(mod.base_camera.global_transform.basis.orthonormalized())
+			pan_matched = mod.rig.global_position.distance_to(mod.base_camera.global_position + finale.tray_shift) < .02 and mod.rig.global_transform.basis.is_equal_approx(mod.base_camera.global_transform.basis.orthonormalized())
 		if mod.player_impact.visible and mod.player_impact.cover.get_shader_parameter("tint").a >= .99:
 			seen_black = true
 		if ending.animator_cam.current_animation == "camera loop car" and finale.panel.visible:
@@ -65,7 +69,7 @@ func _run() -> void:
 				steady = steady and mod.rig.global_transform.is_equal_approx(car_station) and finale.panel.global_transform.is_equal_approx(score_station)
 				native_moved = native_moved or not mod.base_camera.global_transform.is_equal_approx(car_station)
 		if ending.waitingForInput: break
-	check(pan_matched and car_matched, "VR base follows the authored case pan and moves to the car")
+	check(pan_matched and car_matched, "VR base follows the translated case pan and moves to the car")
 	check(steady and native_moved, "car seat and score stay fixed while the desktop camera shakes")
 	var eye: XRCamera3D = mod.rig.get_node("Head")
 	var old_eye := eye.transform

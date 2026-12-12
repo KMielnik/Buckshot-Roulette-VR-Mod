@@ -31,6 +31,8 @@ var left: XRController3D
 var right: XRController3D
 var active := false
 var strength := 1.0
+var impacts := 1.0
+var actions := 1.0
 var busy_until := {}
 var playing_level := {}
 var reported := {}
@@ -74,6 +76,9 @@ func _play(hand: XRController3D, kind: StringName, level: int, profile: Vector2)
 	if not is_instance_valid(hand) or not hand.get_has_tracking_data():
 		return false
 	var now := Time.get_ticks_msec()
+	var factor := impacts if kind in [&"shot", &"hit", &"kick", &"heartbeat", &"revival"] else actions
+	if factor <= 0.0: return false
+	profile.x *= factor
 	var tracker := hand.tracker
 	if now < int(busy_until.get(tracker, 0)) and level <= int(playing_level.get(tracker, 0)):
 		return false
@@ -98,6 +103,14 @@ func _process(_delta: float) -> void:
 			tails.remove_at(index)
 			if strength > 0 and now - beat.at < 65:
 				_play(beat.hand, beat.kind, beat.level, beat.profile)
+
+
+func preview(impact: bool) -> void:
+	var amount := strength * (impacts if impact else actions)
+	if amount <= 0: return
+	for hand in [left, right] if impact else [right]:
+		if hand.get_has_tracking_data():
+			hand.trigger_haptic_pulse("haptic", 0, amount * (.72 if impact else .35), .055, 0)
 
 
 func heartbeat(weight: float) -> void:
