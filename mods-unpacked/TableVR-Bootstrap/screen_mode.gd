@@ -127,10 +127,7 @@ func update_screen(value: bool) -> void:
 	if not head.is_current(): head.make_current()
 	var left: XRController3D = get_parent().get_node("LeftGlove")
 	var tracked := left.get_has_tracking_data()
-	var pressed_menu := left.is_button_pressed(&"menu_button")
-	var tracker := XRServer.get_tracker(left.tracker)
-	if tracker != null and tracker.profile == "/interaction_profiles/valve/index_controller":
-		pressed_menu = pressed_menu or left.is_button_pressed(&"primary_click")
+	var pressed_menu := preload("res://mods-unpacked/TableVR-Bootstrap/pause_menu.gd").menu_pressed(left)
 	if not allowed or not tracked:
 		menu_armed = false
 		if menu_down: _menu_event(false)

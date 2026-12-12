@@ -26,7 +26,7 @@ The mod uses OpenXR controller actions supplied by the game's Godot 4.1.1 engine
 | Standalone headset installation | Unsupported |
 | Hand tracking without controllers | Unsupported |
 
-Movement uses the profile's primary stick or trackpad. Grip actions require a squeeze input. Index profiles have a left-stick-click pause fallback because runtimes may capture the system button. Report the actual profile printed in the log when a control behaves differently.
+Movement uses the profile's primary stick or trackpad. Grip actions require a squeeze input. Quest and Index profiles support left-stick click as a pause shortcut because runtimes may capture the system button. Report the actual profile printed in the log when a control behaves differently.
 
 ## Scope and known limits
 
@@ -37,6 +37,6 @@ Movement uses the profile's primary stick or trackpad. Grip actions require a sq
 - Layouts and asset references are pinned to Steam 2.2.0.6. Later updates and modified game files are rejected by the installer.
 - Other mods, other stores, localization combinations and every endless-mode edge case have not been exhaustively tested.
 
-The 1.2.0 candidate was played through on Quest 3. The 1.2.1 revision changes two-hand selection, item gestures, case delivery, title settings, effects and the return from the car. Tests use the retail executable with simulated trackers. The reported post-win crash needs a repeat check on Quest. A successful desktop return cannot confirm a headset fix. New VR prompts are in English. A short frame hold can remain when the next scene attaches. See [loading measurements](testing.md#loading-measurements).
+Quest 3 playtesting covered the campaign and the pre-release interaction build. The final Menu and stick bindings were checked with simulated trackers. The post-win return still needs a repeat check on Quest. New VR prompts are in English. A short frame hold can remain when the next scene attaches. See [loading measurements](testing.md#loading-measurements).
 
 [Installation and troubleshooting](install.md) · [Testing details](testing.md)

@@ -48,6 +48,22 @@ class ReleaseTests(unittest.TestCase):
                                         b"offline_steam|buckshotvr-private|local-retailqa|buckshot_vr_qa")
             self.assertTrue((output / "SHA256SUMS.txt").read_text().startswith(hashlib.sha256(first).hexdigest()))
 
+    def test_debug_is_separate_and_reproducible(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            output = Path(scratch)
+            build.build_release(output)
+            debug = output / "Debug-VR-Mod.zip"
+            first = debug.read_bytes()
+            build.build_release(output)
+            self.assertEqual(first, debug.read_bytes())
+            self.assertIn(hashlib.sha256(first).hexdigest(), (output / "SHA256SUMS.txt").read_text())
+            with zipfile.ZipFile(debug) as archive:
+                self.assertEqual(archive.read("setup/TableVR-Bootstrap.zip"), build.build_mod())
+                self.assertIn("offline_steam.gd", archive.namelist())
+                with zipfile.ZipFile(io.BytesIO(archive.read("Local-RetailQA.zip"))) as picker:
+                    self.assertEqual({Path(p).name for p in picker.namelist()}, {
+                        "manifest.json", "mod_main.gd", "review_card.gd", "review_table.gd", "review_desktop.gd"})
+
     def test_no_removed_feature_paths_or_private_data(self):
         runtime = ROOT / "mods-unpacked" / build.MOD
         for path in runtime.iterdir():

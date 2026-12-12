@@ -98,7 +98,7 @@ func enter(runtime: Node, simulated: bool) -> void:
 				label.no_depth_test = true
 				label.outline_size = 10
 				label.modulate = Color("#ffc67d")
-				label.text = "QUICK REVIEW\nPreparing the table..."
+				label.text = "Debug VR Mod\nPreparing the table..."
 				runtime.rig.add_child(label)
 				label.global_transform = panel.global_transform
 		packed = await warm(runtime.MAIN)

@@ -41,7 +41,7 @@ SUITES = {
 def prepare_offline(stage, suite, *, review=False, cold_id=None, prepare=False):
     """Apply local-only overlays to a clean disposable installer output."""
     if review and suite != "review":
-        raise ValueError("Only Quick Review can use the private profile.")
+        raise ValueError("Only Debug VR Mod can use the private profile.")
     script = SUITES[suite][0]
     profile = "BuckshotVR-Private-Review-XR" if review else f"BuckshotVR-QA-xr-{suite}"
     if cold_id:
@@ -75,7 +75,7 @@ def prepare_offline(stage, suite, *, review=False, cold_id=None, prepare=False):
     with zipfile.ZipFile(stage / "mods/Local-RetailQA.zip", "w") as probe:
         probe.writestr("mods-unpacked/Local-RetailQA/manifest.json", json.dumps(manifest))
         probe.write(ROOT / "tests" / script, "mods-unpacked/Local-RetailQA/mod_main.gd")
-        if suite in ("hands", "review", "stereo"):
+        if suite in ("hands", "review", "stereo", "desktop", "showcase"):
             probe.write(ROOT / "tests/review_table.gd", "mods-unpacked/Local-RetailQA/review_table.gd")
         if suite == "review":
             for name in ("review_card.gd", "review_desktop.gd"):
@@ -166,7 +166,9 @@ def run(game, loader, suite, rendered=False, capture_dir=None, smoke=False, rend
             command.extend(["--rendering-method", renderer, "--windowed", "--resolution", "960x540"])
         else:
             command.append("--headless")
-        if (not interactive or smoke) and suite != "showcase":
+        if suite == "showcase":
+            command.extend(["--position", "-16000,-16000"])
+        elif not interactive or smoke:
             command.extend(automation_flags(rendered))
         if suite in ("loading", "lobby-load"):
             command.extend(["--max-fps", "90", "--disable-vsync"])

@@ -14,7 +14,6 @@ const EFFECTS := {
 	"menu_bullets": "SHELL_SHADER",
 	"screen_mode": "LIGHT_SHADER",
 	"player_impact": "COVER_SHADER",
-	"table_air": "DUST_SHADER",
 	"pack_action": "EMBER_SHADER",
 	"comfort": "FADE_SHADER",
 	"finale": "GLYPH_SHADER",

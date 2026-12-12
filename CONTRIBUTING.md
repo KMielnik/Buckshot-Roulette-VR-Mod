@@ -21,7 +21,7 @@ Extract `dist/Buckshot-Roulette-VR.zip` and run its installer on a machine with 
 4. Give one input method ownership of an action. Cancel pending input on tracking/focus loss, pause and scene exit.
 5. Test an allowed use, a rejected use, held input, tracking loss and the next turn. Compare the resulting native state to the ordinary pointer path.
 
-Add a synthetic movement test in `tests/checks.gd` and a native-state check in `tests/retail_hands.gd`. Use the [offline picker](docs/testing.md#quick-review) to tune reach and feel, then repeat with a physical headset.
+Add a synthetic movement test in `tests/checks.gd` and a native-state check in `tests/retail_hands.gd`. Use the [offline picker](docs/testing.md#debug-vr-mod) to tune reach and feel, then repeat with a physical headset.
 
 For presentation changes, build an adapter with explicit attach and teardown. Save only the properties you change, then restore them on detach. Read resources from the installed game rather than exporting copies into the mod.
 

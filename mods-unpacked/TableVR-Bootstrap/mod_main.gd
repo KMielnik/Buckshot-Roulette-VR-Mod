@@ -9,7 +9,6 @@ const PlayerImpact := preload("res://mods-unpacked/TableVR-Bootstrap/player_impa
 const Haptics := preload("res://mods-unpacked/TableVR-Bootstrap/haptics.gd")
 const ActionFeedback := preload("res://mods-unpacked/TableVR-Bootstrap/action_feedback.gd")
 const Cuffs := preload("res://mods-unpacked/TableVR-Bootstrap/cuffs.gd")
-const TableAir := preload("res://mods-unpacked/TableVR-Bootstrap/table_air.gd")
 const TableText := preload("res://mods-unpacked/TableVR-Bootstrap/table_text.gd")
 const MenuBullets := preload("res://mods-unpacked/TableVR-Bootstrap/menu_bullets.gd")
 const RetailGrade := preload("res://mods-unpacked/TableVR-Bootstrap/retail_grade.gd")
@@ -47,7 +46,6 @@ var haptics: Haptics
 var action_feedback: ActionFeedback
 var cuffs: Cuffs
 var table_text: TableText
-var air: TableAir
 var hall_light: OmniLight3D
 var stair_light: OmniLight3D
 var menu_bullets: MenuBullets
@@ -248,7 +246,6 @@ func _process(delta: float) -> void:
 		if is_instance_valid(hall_light):
 			hall_light.visible = not view_station.table_locked and not ending
 			stair_light.visible = hall_light.visible
-		if is_instance_valid(air): air.visible = prefs.values.dust and playing and not ending and view_station.table_locked
 		if is_instance_valid(player_impact):
 			player_impact.in_ending = ending
 			player_impact.set_active(playing)
@@ -367,9 +364,6 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			stair_light.light_color = Color(.62,.71,1)
 			stair_light.light_energy = 1.3
 			stair_light.hide()
-		air = TableAir.new()
-		rig.add_child(air)
-		air.mount(view_station.desk, view_station.units)
 		table_text = TableText.new()
 		rig.add_child(table_text)
 		if not table_text.mount(scene, view_station.desk, view_station.units):
@@ -681,7 +675,6 @@ func _detach(leaving_scene := false) -> void:
 	rig = null
 	hall_light = null
 	stair_light = null
-	air = null
 	view_station = null
 	stick_yaw = 0.0
 	turn_shift = Vector3.ZERO

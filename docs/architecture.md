@@ -26,7 +26,6 @@ The original game retains shell order, inventory, damage, turn decisions, animat
 | room_loader.gd / first_frame.gd | Transition-time resource requests and small first-draw samples under cover |
 | preferences.gd / comfort.gd | Bounded local preferences and a stereo transition cover |
 | afterlife.gd | Door, level head anchor, translated native choices and fresh-trigger gate |
-| table_air.gd | One local multimesh in the pool of table light with its own random generator |
 | menu_panel.gd / pause_menu.gd / pause_card.gd | Stereo title, VR Options entry points and the shared settings panel |
 | table_text.gd | Localized dealer dialogue and the timed item countdown |
 | cuffs.gd | Visible wrists held against the retail rail through the cuff animation |

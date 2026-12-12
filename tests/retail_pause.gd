@@ -62,6 +62,7 @@ func title_options() -> void:
 	var panel: Node = mod.menu_panel
 	var menu: Node = mod.pause_menu
 	var manager: Node = menu.title_manager
+	check(menu.dot.mesh.material.albedo_color == Color.BLACK and menu.dot.get_child_count() == 1,"black menu cursor with contrasting edge")
 	var ui: Control = manager.parent_main
 	var speed := Engine.time_scale
 	check(menu.at_title and panel.added_buttons.size() == 2, "VR options available on the title and native options pages")
@@ -123,6 +124,12 @@ func _run() -> void:
 	get_tree().paused = false
 	mod._process(0)
 	mod.needs_anchor = false
+	left.profile = "/interaction_profiles/oculus/touch_controller"
+	toggle(&"menu_button")
+	check(mod.pause_menu.opened,"Quest left Menu opens pause")
+	toggle(&"primary_click")
+	check(not mod.pause_menu.opened,"Quest left stick also toggles pause")
+	left.profile = "/interaction_profiles/valve/index_controller"
 	Engine.time_scale = .85
 	var timer := get_tree().create_timer(.10)
 	var before := timer.time_left
@@ -187,9 +194,8 @@ func _run() -> void:
 	select(0)
 	select(1,-1)
 	select(2,-1)
-	select(3,-1)
-	check(mod.prefs.values.text == 110 and not mod.prefs.values.beam and not mod.prefs.values.dust and not mod.prefs.values.glow, "display toggles and text scaling")
-	select(4)
+	check(mod.prefs.values.text == 110 and not mod.prefs.values.beam and not mod.prefs.values.glow, "display toggles and text scaling")
+	select(3)
 	select(5)
 	select(2,-1)
 	select(3)

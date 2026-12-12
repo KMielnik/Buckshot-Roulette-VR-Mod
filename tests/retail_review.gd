@@ -1,6 +1,6 @@
 extends Node
 
-# Separate private review mod. No QA flags, scenario logic or profile
+# Offline Debug VR Mod. No QA flags, scenario logic or profile
 # shortcuts are included in the public runtime.
 const Table := preload("res://mods-unpacked/Local-RetailQA/review_table.gd")
 const Picker := preload("res://mods-unpacked/Local-RetailQA/review_card.gd")
@@ -213,10 +213,8 @@ func _process(delta: float) -> void:
 			_select(active if repeat else Picker.TOUR[(index+1) % Picker.TOUR.size()])
 			return
 	var outside := not is_instance_valid(mod.pause_menu)
-	var device := XRServer.get_tracker(&"left_hand")
-	var fallback := device != null and device.profile.contains("index_controller") and left.is_button_pressed(&"primary_click")
 	var in_lobby: bool = is_instance_valid(mod.menu_panel) and mod.menu_panel.has_method("update_screen")
-	var press := (not in_lobby and right.is_button_pressed(&"primary_click")) or (outside and (left.is_button_pressed(&"menu_button") or fallback))
+	var press := (not in_lobby and right.is_button_pressed(&"primary_click")) or (outside and Picker.menu_pressed(left))
 	if desktop and Input.is_key_pressed(KEY_R): press = true
 	if not mod.focused or mod.needs_anchor or not right.get_has_tracking_data():
 		shortcut_ready = false
@@ -280,7 +278,7 @@ func _key(code: Key) -> void:
 
 func _check_desktop() -> void:
 	for i in 12: await get_tree().process_frame
-	_check(menu.opened and menu.visible and menu.section == "Quick review","desktop review opens at the live picker")
+	_check(menu.opened and menu.visible and menu.section == "Debug VR Mod","desktop review opens at the live picker")
 	var eye := mod.rig.get_node("Head") as XRCamera3D
 	var row := menu.keys.find("Try an item")
 	desktop.mouse = eye.unproject_position(menu.to_global(Vector3(0,menu.row_y(row),0)))
@@ -296,7 +294,7 @@ func _check_desktop() -> void:
 		while changing: await get_tree().process_frame
 		_check(active == "Beer" and table.spawned.has("beer") and not menu.opened,"desktop opens the item scene")
 		await _key(KEY_R)
-		_check(menu.opened and menu.section == "Quick review","desktop can return to the picker")
+		_check(menu.opened and menu.section == "Debug VR Mod","desktop can return to the picker")
 		await _key(KEY_N)
 		while changing: await get_tree().process_frame
 		_check(active == "Magnifying glass" and table.spawned.has("magnifying glass"), "desktop next advances while paused")
@@ -311,7 +309,7 @@ func _check_desktop() -> void:
 
 func _check_all() -> void:
 	for i in 3: await get_tree().process_frame
-	_check(menu.opened and menu.section == "Quick review" and menu.visible and not mod.comfort.visible,"boots directly to visible picker")
+	_check(menu.opened and menu.section == "Debug VR Mod" and menu.visible and not mod.comfort.visible,"boots directly to visible picker")
 	_check(not GlobalSteam.ONLINE and not GlobalVariables.using_steam and mod.prefs.values.full and mod.prefs.values.hints,"offline and Full with guidance")
 	_check(table.manager.intro.intbranch_bathroomdoor.interactionAllowed == false and table.rounds.playerData.seenHint,"late bathroom prompt retired")
 	await _view("home")
@@ -359,7 +357,7 @@ func _check_all() -> void:
 	controllers[1].set_input(&"primary_click",true)
 	for i in 2: await get_tree().process_frame
 	controllers[1].set_input(&"primary_click",false)
-	_check(menu.opened and menu.section == "Quick review","thumbstick shortcut opens picker")
+	_check(menu.opened and menu.section == "Debug VR Mod","thumbstick shortcut opens picker")
 	_press("Table moments")
 	await _view("moments")
 	_press("Cuffs and release")
@@ -450,7 +448,7 @@ func _return_to_picker() -> void:
 	for i in 900:
 		if not changing: break
 		await get_tree().process_frame
-	_check(is_instance_valid(menu) and menu.opened and menu.section == "Quick review" and active == "Stocked table","right stick returns from the title to a working scenario picker")
+	_check(is_instance_valid(menu) and menu.opened and menu.section == "Debug VR Mod" and active == "Stocked table","right stick returns from the title to a working scenario picker")
 
 func _both_latches() -> void:
 	var brief: Node = table.manager.brief

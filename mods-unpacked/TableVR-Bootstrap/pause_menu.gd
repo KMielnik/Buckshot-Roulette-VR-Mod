@@ -13,7 +13,7 @@ const PAGES := {
 	"Seat": ["height", "reach", "Recenter now", "Reset seat", "Back"],
 	"Movement": ["turn", "turn_rate", "speed", "fade", "Back"],
 	"Haptic feedback": ["impacts", "actions", "Back"],
-	"Display": ["text", "beam", "dust", "glow", "Back"],
+	"Display": ["text", "beam", "glow", "Back"],
 	"Controls": ["full", "hints", "touch", "assist", "Back"],
 	"Main menu": ["Back", "Leave table"],
 	"Quit to desktop": ["Back", "Exit game"]
@@ -22,7 +22,7 @@ const TITLES := {
 	"volume":"Volume", "height":"Height", "reach":"Closer", "turn":"Turn style",
 	"turn_rate":"Smooth speed", "speed":"Walk speed", "fade":"Comfort fade",
 	"impacts":"Impacts", "actions":"Interactions", "text":"Text size", "beam":"Pointer beam",
-	"touch":"Near touch", "dust":"Table dust", "assist":"Aim assist",
+	"touch":"Near touch", "assist":"Aim assist",
 	"glow":"Screen glow", "full":"Play style", "hints":"Gesture hints"
 }
 const NOTES := {
@@ -96,9 +96,21 @@ func mount(origin: XROrigin3D, native_exit: Node) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.no_depth_test = true
 	mat.render_priority = 13
-	mat.albedo_color = Color(.2, 1, 1)
+	mat.albedo_color = Color.BLACK
 	ball.material = mat
 	dot.mesh = ball
+	# Keep a narrow outline around the black centre on dark rows.
+	var outline := MeshInstance3D.new()
+	var edge := ball.duplicate() as SphereMesh
+	edge.height = .016
+	edge.radius = .008
+	var trim := mat.duplicate() as StandardMaterial3D
+	trim.render_priority = 12
+	trim.albedo_color = Color("#eed6aa")
+	edge.material = trim
+	outline.mesh = edge
+	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dot.add_child(outline)
 	add_child(dot)
 	if ResourceLoader.exists("res://audio/button press3.ogg"):
 		button_sound.stream = load("res://audio/button press3.ogg")
@@ -194,12 +206,14 @@ func _reset_selection() -> void:
 func _can_open_title() -> bool:
 	return is_instance_valid(title_manager) and not title_manager.viewing_intro and title_manager.currentScreen in ["main","sub options"] and title_manager.buttons[0].isActive and title_manager.animator_intro.current_animation != "snap"
 
+# One edge even when a runtime reports both actions for the same press.
+static func menu_pressed(left: XRController3D) -> bool:
+	return left.is_button_pressed(&"menu_button") or left.is_button_pressed(&"primary_click")
+
 func update(focus: bool) -> void:
 	if at_title and opened and not _can_open_title(): close_pause()
 	var left: XRController3D = rig.get_node("LeftGlove")
-	var device := XRServer.get_tracker(&"left_hand")
-	var alternate := device != null and device.profile.contains("index_controller") and left.is_button_pressed(&"primary_click")
-	var toggle := left.is_button_pressed(&"menu_button") or alternate
+	var toggle := menu_pressed(left)
 	if not focus or not left.get_has_tracking_data():
 		menu_armed = false
 	elif not toggle:

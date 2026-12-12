@@ -66,7 +66,9 @@ The standard suite covers a grip, VR Options, pause and resume, blackout and rev
 
 After a test run, check both the success marker and the process exit code. The Steam export can report a missing `mods-unpacked` directory during ZIP discovery and resource warnings at process shutdown. Those messages also occurred in 1.2.0. Treat a premature process exit, a script or shader error, an absent check or a stale scene as a separate failure, even if a previous run succeeded.
 
-## Quick review
+## Debug VR Mod
+
+Players can use the [standalone debug installer](debug.md). The following instructions build the same scenarios from source.
 
 This optional developer tool uses a separate offline game copy and save directory. It requires the owner's Steam game. The installer refuses a shared profile or a live Steam configuration. No staging code or review launcher ships in the player ZIP.
 
@@ -74,7 +76,7 @@ This optional developer tool uses a separate offline game copy and save director
 python tests/install_review.py $game --desktop-test
 ```
 
-Add `--loader-zip <archive>` for the pinned offline loader. The script validates the installed copy headlessly before changing its launchers. `--desktop-test` also renders the scenarios and exercises keyboard selection, next and replay. In `%LOCALAPPDATA%\BuckshotRouletteVR-Review` run **Start Quick Review.cmd** for OpenXR or **Start Desktop Review.cmd** without a headset. This tool uses `%APPDATA%\BuckshotVR-Private-Review-XR` and can be removed separately. Keep every generated game copy and capture outside the repository.
+Add `--loader-zip <archive>` for the pinned offline loader. The script validates the installed copy headlessly before changing its launchers. `--desktop-test` also renders the scenarios and exercises keyboard selection, next and replay. In `%LOCALAPPDATA%\BuckshotRouletteVR-Review` run **Start Debug VR Mod.cmd** for OpenXR or **Start Debug Desktop.cmd** without a headset. This tool uses `%APPDATA%\BuckshotVR-Private-Review-XR` and can be removed separately. Keep every generated game copy and capture outside the repository.
 
 - Full and hints start enabled. The picker opens over a stocked table. Choose **Try an item** for any of the nine items, **Table moments** for decisions, cuffs, impacts or placement, and **Story scenes** for traversal, signing, endings, choices and the offline lobby. There are 24 stops including the stocked table.
 - **Right-stick click** opens the picker. **X** advances and **Y** repeats the current stop. With an Index profile these are the two left face buttons. Release between presses. In the lobby the right stick centers the screen and left Menu returns to the picker. After Continue in **Car and score**, the actual title retains VR Options. Click the right stick there to return to the stocked table and picker.
@@ -125,6 +127,8 @@ python tests/retail.py $game --suite showcase --capture-dir $take
 python tools/showcase.py $take "$take/edits"
 ```
 
+For insert shots, set the environment variable `BUCKSHOT_VR_FILM_ITEMS` to `1` for all three gestures or `pack` for the two-hand close-up. Use a fresh capture folder and unset the variable for the story recording.
+
 The edit uses real game footage with scripted poses and staged moments. Audio comes from the same run. During silent scene resets the edit carries the heartbeat and music across cuts and reuses an in-game impact sound. To add a take, call `start` with a unique name in `tests/retail_showcase.gd`, use `await take(...)` per frame, verify the expected native state, then add a source range to `CUT` or `QUICK` in `tools/showcase.py`. The stop frame is exclusive. Review timing and framing after changing a take.
 
 ## Headset acceptance
@@ -141,7 +145,7 @@ The edit uses real game footage with scripted poses and staged moments. Audio co
 10. Open Multiplayer. Verify a fixed readable screen, native UI clicks and return to the immersive title. With a second player, test host and client roles, native free look, the non-pausing match menu, disconnect and a full match. Record these separately from the single-player result.
 11. Recenter after leaning, change height and reach, then relaunch and verify persistence. Check one snap per neutral return. Test fades at entry, victory and final defeat.
 12. Compare separate impact and interaction previews, including zero. Type with each hand, check direct waiver and dispenser use, then disable touch. Try both latches from your normal seated position.
-13. Check the hall lighting, table dust, text and optional pointer assistance. Check Retry and Exit with fresh triggers after the door transition.
+13. Check the hall lighting, absence of floating white particles, text and optional pointer assistance. Check Retry and Exit with fresh triggers after the door transition.
 14. In Full, grip from both sides, release before confirmation, exchange a can, use each gesture, choose a target and draw into a free square. Pause or drop tracking mid-preview. Restore and check no extra action occurred. Compare with Pointer.
 15. Trigger one cuff rattle, keep the hands still, then return and tug again. Check both case latches together and separately. Verify timed countdown, pills and Double or Nothing with touch and pointer.
 16. Start with head position offset, enter the lobby, listen for music and button sounds, then recenter with right-stick click. Check for an unobstructed image and toggle the glow. Return to title twice.

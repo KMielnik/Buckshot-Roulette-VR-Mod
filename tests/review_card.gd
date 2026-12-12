@@ -3,7 +3,7 @@ extends "res://mods-unpacked/TableVR-Bootstrap/pause_menu.gd"
 # Used only by the local offline review mod.
 signal selected(scene: String)
 const SECTIONS := {
-	"Quick review": ["Stocked table", "Try an item", "Table moments", "Story scenes", "Play again", "VR options", "Quit to desktop"],
+	"Debug VR Mod": ["Stocked table", "Try an item", "Table moments", "Story scenes", "Play again", "VR options", "Quit to desktop"],
 	"Try an item": ["Beer", "Magnifying glass", "Handsaw", "Handcuffs", "Burner phone", "More items", "Back"],
 	"More items": ["Inverter", "Cigarettes", "Expired medicine", "Adrenaline", "Back"],
 	"Table moments": ["Target choice", "Player hit", "Cuffs and release", "Dealer hit", "Blank turn", "Draw and place", "Back"],
@@ -30,7 +30,7 @@ func update(focus: bool) -> void:
 
 func picker() -> void:
 	if not opened: show_pause()
-	section = "Quick review"
+	section = "Debug VR Mod"
 	page = ""
 	_reset_selection()
 	_place()
@@ -40,8 +40,8 @@ func _refresh() -> void:
 	if section.is_empty():
 		super._refresh()
 		if page == "":
-			keys.append("Quick review")
-			card.entries.append(["QUICK REVIEW"])
+			keys.append("Debug VR Mod")
+			card.entries.append(["Debug VR Mod"])
 			card.footer = "OFFLINE    /    RIGHT STICK CLICK TO CHANGE SCENE"
 		return
 	keys = SECTIONS[section].duplicate()
@@ -60,12 +60,12 @@ func _activate(row: int) -> void:
 	if row < 0 or row >= keys.size(): return
 	var key: String = keys[row]
 	if section.is_empty():
-		if key == "Quick review": picker()
+		if key == "Debug VR Mod": picker()
 		else: super._activate(row)
 		return
 	hovered = -1
 	if key == "Back":
-		section = {"More items":"Try an item", "More scenes":"Story scenes"}.get(section,"Quick review")
+		section = {"More items":"Try an item", "More scenes":"Story scenes"}.get(section,"Debug VR Mod")
 	elif key == "VR options" or key == "Quit to desktop":
 		section = ""
 		page = "Options" if key == "VR options" else "Quit to desktop"

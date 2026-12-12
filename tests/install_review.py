@@ -1,4 +1,4 @@
-"""Install the private offline quick picker. Never included in release ZIPs."""
+"""Build and verify a local Debug VR Mod installation from source."""
 
 import argparse
 import hashlib
@@ -20,7 +20,7 @@ def write_launcher(path, stage, flags):
         'if not exist "mods\\Local-RetailQA.zip" exit /b 1',
         f'"Buckshot Roulette.exe" {flags}',
         "if errorlevel 1 (",
-        "  echo Review did not start or closed unexpectedly.",
+        "  echo Debug VR Mod did not start or closed unexpectedly.",
         "  echo Connect the headset for PC VR, or use the desktop launcher.",
         r"  echo See %APPDATA%\BuckshotVR-Private-Review-XR\logs\godot.log",
         "  pause",
@@ -89,11 +89,11 @@ def install(game, loader, desktop_test=False):
     if desktop_test:
         verify(stage, rendered=True)
         verify(stage, desktop=True)
-    write_launcher(root / "Start Quick Review.cmd", stage, "--xr-mode on -- --buckshot-vr")
-    write_launcher(root / "Start Desktop Review.cmd", stage,
+    write_launcher(root / "Start Debug VR Mod.cmd", stage, "--xr-mode on -- --buckshot-vr")
+    write_launcher(root / "Start Debug Desktop.cmd", stage,
                    "--xr-mode default --rendering-method forward_plus --windowed --resolution 960x540 "
                    "--max-fps 120 -- --buckshot-vr --review-desktop")
-    print(f"Quick Review ready in {root}")
+    print(f"Debug VR Mod ready in {root}")
     return stage
 
 

@@ -46,7 +46,7 @@ Choose **VR Options** on the main menu or inside the game's Options. **Left Menu
 | Seat | Adjust eye height by up to 20 cm and distance by 15 cm. Positive Closer values move you toward the table. Reset seat restores both defaults. |
 | Movement | Smooth turn at 30–180°/s (default 75°/s) or 15°, 30° or 45° steps. Release the stick between steps. Walk speed ranges from 50% to 125%. Comfort fade covers the change of seat, final defeat and victory pan. |
 | Haptic feedback | Independent impacts and interaction levels from 0 to 100%. Impacts include kicks, shots, hits and revival beats. |
-| Display | Resize text, toggle the pointer beam, table dust and the glow around the multiplayer screen. |
+| Display | Resize text, toggle the pointer beam and the glow around the multiplayer screen. |
 | Controls | Choose Pointer or Full. Toggle gesture hints, near touch and small-target assistance. Assistance is off by default. |
 
 Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The default seat is 2 cm lower and 3 cm farther back than in 1.1. The motor and case slide toward that seat together. With Near touch on, touch either metal clasp with an index finger or palm. Side grip and the right pointer also work. After the payout, press the right trigger at the prompt. The game fades, shows the unlock the first time and returns to the title. After final defeat use the door, then point and click Retry or Exit.
@@ -96,7 +96,7 @@ Session volume in the VR pause menu affects the current run. Other game settings
 
 ## Multiplayer screen mode
 
-Multiplayer opens on a screen centered on the initial head pose. **Click the right stick** to center it again. Use **Display → Screen glow** in single player to change the light around its edges. Point with the right hand and use the right trigger to click. In a match, left Menu opens the original player/disconnect menu without pausing the match. Hold right grip while moving the pointer for native free look. Index profiles use the same left-stick-click menu fallback as single player.
+Multiplayer opens on a screen centered on the initial head pose. **Click the right stick** to center it again. Use **Display → Screen glow** in single player to change the light around its edges. Point with the right hand and use the right trigger to click. In a match, left Menu opens the original player/disconnect menu without pausing the match. Hold right grip while moving the pointer for native free look. Clicking the left stick also opens the menu on Quest and Index.
 
 This mode is experimental. The local UI, audio mix and camera paths have automated checks. An online match with another player remains untested. Steam invites and clipboard lobby codes may require the desktop.
 
@@ -124,7 +124,7 @@ Close the VR game and remove the **Buckshot Roulette VR** desktop shortcut and `
 
 - **The installer rejects the game.** This release pins Steam 2.2.0.6 by executable and DLL hashes. Modified files, other store builds and later game updates need a separate audit. Verify Steam's game files and check the supported version.
 - **The game opens on the monitor but VR stays blank.** Connect the headset to the active PC OpenXR runtime before launching, then fully close and relaunch the game. `XR_ERROR_FORM_FACTOR_UNAVAILABLE` means the runtime could not supply the headset at startup.
-- **Left Menu opens the streaming overlay.** Virtual Desktop can present Index bindings. With that profile, click the left stick for the game's pause menu.
+- **Left Menu opens the streaming overlay.** Click the left stick to open the game's pause menu. Both inputs work when the runtime forwards them.
 - **Position feels wrong.** Face forward before launch. Use your runtime's recenter function, then keep your head in the desired seated position while tracking resumes.
 - **Download fails.** Check access to `codeload.github.com` and run the installer again. A failed download leaves the current launcher usable.
 

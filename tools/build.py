@@ -16,7 +16,7 @@ RUNTIME_FILES = (
     "world_pointer.gd", "near_input.gd", "dealer_impact.gd", "player_impact.gd",
     "haptics.gd", "action_feedback.gd", "cuffs.gd", "table_text.gd", "menu_bullets.gd",
     "retail_grade.gd", "finale.gd", "pause_menu.gd", "screen_mode.gd",
-    "preferences.gd", "afterlife.gd", "comfort.gd", "table_air.gd",
+    "preferences.gd", "afterlife.gd", "comfort.gd",
     "pause_card.gd", "print_panel.gd", "item_card.gd", "held_prop.gd",
     "gesture_rules.gd", "gesture_guide.gd", "full_input.gd", "gesture_handoff.gd",
     "decision_pose.gd", "pack_action.gd", "room_loader.gd", "first_frame.gd",
@@ -65,6 +65,26 @@ def build_mod():
     })
 
 
+def debug_package(files):
+    tests = ROOT / "tests"
+    manifest = json.loads((ROOT / "mods-unpacked" / MOD / "manifest.json").read_text())
+    manifest.update(namespace="Local", name="RetailQA", dependencies=[MOD])
+    picker = {
+        "manifest.json": json.dumps(manifest).encode(),
+        "mod_main.gd": source_bytes(tests / "retail_review.gd"),
+    }
+    for script in ("review_card.gd", "review_table.gd", "review_desktop.gd"):
+        picker[script] = source_bytes(tests / script)
+    return archive_bytes({
+        **{f"setup/{k}": v for k, v in files.items() if k not in ("Install.cmd", "README.md")},
+        "Install Debug VR Mod.cmd": files["Install.cmd"].replace(b"Install.ps1", b"Debug.ps1"),
+        "Debug.ps1": source_bytes(ROOT / "installer/Debug.ps1"),
+        "README.md": source_bytes(ROOT / "docs/debug.md"),
+        "offline_steam.gd": source_bytes(tests / "offline_steam.gd"),
+        "Local-RetailQA.zip": archive_bytes({f"mods-unpacked/Local-RetailQA/{k}": v for k, v in picker.items()}),
+    })
+
+
 def build_release(output):
     output.mkdir(parents=True, exist_ok=True)
     mod = build_mod()
@@ -81,8 +101,10 @@ def build_release(output):
     release = output / "Buckshot-Roulette-VR.zip"
     release.write_bytes(archive_bytes(files))
     (output / f"{MOD}.zip").write_bytes(mod)
-    checksum = hashlib.sha256(release.read_bytes()).hexdigest()
-    (output / "SHA256SUMS.txt").write_text(f"{checksum}  {release.name}\n", encoding="ascii")
+    debug = output / "Debug-VR-Mod.zip"
+    debug.write_bytes(debug_package(files))
+    checks = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in (release, debug))
+    (output / "SHA256SUMS.txt").write_text(checks, encoding="ascii")
     print(f"Built {release.name} for {config['version']} with {len(RUNTIME_FILES)} runtime files.")
 
 

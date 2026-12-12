@@ -29,11 +29,11 @@ Read README.md, CONTRIBUTING.md and docs/architecture.md before changing runtime
 - Never commit game files, recovered source, extracted assets, runtime logs, credentials, local profiles or absolute machine paths.
 - Keep proprietary recovery and disposable game installations outside this repository and outside every Git worktree.
 - Runtime assets come from the installed game. The standalone fixture contains original geometry.
-- Tests may arrange local game state in disposable offline copies. Test entry points and Steam stubs must stay out of the release archive.
+- Tests may arrange local game state in disposable offline copies. Keep test entry points and the Steam stub out of the normal player archive. Only Debug-VR-Mod.zip ships the offline scenario picker. Verify both installers independently.
 - Use the release allowlists in tools/build.py. Add every runtime file there deliberately and verify archive membership.
 - Distinguish fixture tests, retail automation and physical headset testing. Quest 3 / Virtual Desktop is the tested hardware configuration.
 - Avoid expanding compatibility claims to multiplayer, other game builds or untested headsets.
 
 ## Release
 
-Update VERSION and the manifest together. Build, run the relevant tests, audit the archive and update CHANGELOG.md. Publish a matching tag and GitHub release when requested. Release assets are Buckshot-Roulette-VR.zip and SHA256SUMS.txt. Verify their public download hashes after publishing.
+Update VERSION and the manifest together. Build, run the relevant tests, audit the archive and update CHANGELOG.md. Publish a matching tag and GitHub release when requested. Release assets are Buckshot-Roulette-VR.zip, Debug-VR-Mod.zip and SHA256SUMS.txt. Verify their public download hashes after publishing.

@@ -157,11 +157,11 @@ func walk_to_table(view, smoker: Vector3) -> void:
 				var flex := .5 - .5*cos(wave*.155)
 				var bob := .021*sin(wave*.25)
 				var raised := lift * (.94+.06*mirror)
-				var palm := Vector3(mirror*(.085+.009*cos(.13*wave)),-.33+.20*raised+bob,-.405-.081*raised+.03*flex)
+				var palm := Vector3(mirror*(.142+.012*cos(.13*wave)),-.33+.20*raised+bob,-.405-.081*raised+.03*flex)
 				var direction := Vector3(-mirror*(.32+.14*sin(.16*wave)), -.57+1.6*raised, -1.)
 				var y := -direction.rotated(Vector3.UP,heading).normalized()
 				var dorsal := Vector3.UP.slide(y).normalized()
-				var turn := .65 + 2.03*raised + .46*sin(wave*.096)
+				var turn := .48 + .74*raised + .18*sin(wave*.096)
 				var x := dorsal.rotated(y,mirror*turn) * mirror
 				tracks[side].set_input(&"trigger",.14+flex*(.19+.57*lift))
 				pose(side,Transform3D(Basis(x,y,x.cross(y)),palm.rotated(Vector3.UP,heading)),.13+flex*.79)
@@ -189,6 +189,9 @@ func film() -> void:
 	lens.near = .03
 	capture.add_child(lens)
 	lens.make_current()
+	if not OS.get_environment("BUCKSHOT_VR_FILM_ITEMS").is_empty():
+		await film_items()
+		return
 	var view = mod.view_station
 	var intro = view.interaction.intro
 	var rounds = intro.roundManager
@@ -265,11 +268,10 @@ func film() -> void:
 	start("pause")
 	head.transform = Transform3D.IDENTITY
 	mod.pause_menu.show_pause()
-	mod.pause_menu._activate(2)
-	mod.pause_menu._activate(2)
+	mod.pause_menu._activate(1)
 	for i in 45:
-		point(1,Vector3(.15,-.11,-.36), Vector3(-.12,.40-.28*smoothstep(21,35,i),-1))
-		tracks[1].set_input(&"trigger_click",i in [7,8,16,17,36,37])
+		point(1,Vector3(.15,-.11,-.36), Vector3(.09,.27-.16*smoothstep(7,27,i),-1))
+		tracks[1].set_input(&"trigger_click",false)
 		await take(1,0,Vector3.ZERO,87)
 	mod.pause_menu.close_pause()
 	mod.prefs.values = mod.prefs.DEFAULTS.duplicate()
@@ -384,3 +386,62 @@ func fresh_table() -> void:
 	actor.roundManager.animator_dealerHands.play("dealer hands on table")
 	for i in 100: await get_tree().process_frame
 	actor.shellSpawner.sequenceArray.assign(["live","blank","live"])
+
+
+func hold_prop(side: int, at: Vector3, grip: float, wrist: Basis) -> void:
+	var pivot := at - wrist * Vector3(-.037 if side else .037,-.036,-.006)
+	pose(side,Transform3D(wrist,pivot),grip)
+
+
+func film_items() -> void:
+	var table := preload("res://mods-unpacked/Local-RetailQA/review_table.gd").new()
+	add_child(table)
+	var items := ["cigarettes","inverter","beer"]
+	if OS.get_environment("BUCKSHOT_VR_FILM_ITEMS") == "pack": items = ["cigarettes"]
+	for label in items:
+		await table.enter(mod,true)
+		mod.prefs.values.full = true
+		mod.prefs.values.hints = false
+		mod._settings("")
+		mod.world_pointer.set_physics_process(false)
+		attach()
+		capture.world_3d = head.get_world_3d()
+		await table.seat()
+		await table.deal([label])
+		for j in 35:
+			mod._process(1./30.)
+			await get_tree().process_frame
+		var source: Node = table.spawned[label]
+		var shape := source.get_parent().find_children("*","CollisionShape3D",true,false)[0] as CollisionShape3D
+		var center: Vector3 = mod.rig.to_local(shape.global_position)/units + Vector3.UP*.09
+		var full: Node = mod.world_pointer.full_input
+		start(label)
+		for i in 148:
+			var lift := smoothstep(23,44,i)
+			var reach := smoothstep(0,16,i)
+			var offer := smoothstep(40,57,i)
+			var turn := smoothstep(63,84,i)
+			var draw := smoothstep(80,99,i)
+			var sip := smoothstep(47,73,i) if label=="beer" else 0.
+			var pack: bool = label=="cigarettes"
+			var box := Vector3(.105,-.21,-.37) if pack else Vector3(.078,-.215,-.368)
+			var right := Vector3(.20,-.26,-.32).lerp(center,reach).lerp(box,lift)
+			right.y += .051*sin(PI*reach)+.024*sin(PI*lift)
+			if pack: right = right.lerp(Vector3(.21,-.38,-.31),draw)
+			right = right.lerp(Vector3(.04,-.11,-.19),sip)
+			var left := Vector3(-.25,-.27+.02*sin(i*.062),-.32)
+			if label!="beer": left = left.lerp(Vector3(.020,-.134,-.365) if pack else Vector3(-.046,-.192,-.355),offer)
+			if pack: left = left.lerp(Vector3(-.112,-.169,-.324),smoothstep(63,75,i)).lerp(Vector3(-.076,-.12,-.17),draw)
+			var wrist := Basis(Vector3.RIGHT,PI*.5)
+			if label=="inverter": wrist = wrist.rotated(Vector3.BACK,turn*.98)
+			hold_prop(0,left,float(label!="beer" and i>=60 and i<132),wrist)
+			hold_prop(1,right,float(i>=18 and i<(93 if pack else 102)),Basis(Vector3.RIGHT,PI*.5+1.13*sip-(.45*lift if pack else 0.)))
+			for tick in 3:
+				mod._process(1./90.)
+				mod.world_pointer._physics_process(1./90.)
+			if i == 40 and full.kind != label: failed = true
+			if pack and i == 74 and not full.pack.drawn: failed = true
+			await take(-40+15*lift+12*sip+(6*draw if pack else 0.),-2+2*lift,Vector3.ZERO,78-11*lift+7*sip)
+			if i in [40,74,99]: print("SHOW_QA ",label," ",i," held ",full.kind," inventory ",table.items.numberOfOccupiedGrids," drawn ",full.pack.drawn)
+	capture.queue_free()
+	mod._detach()

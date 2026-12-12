@@ -1,6 +1,14 @@
 # Changelog
 
-## 1.2.1 — local candidate
+## 2.0.0
+
+- Choose Pointer or Full interactions at the title or during a run. Keep the pointer available while trying two-hand gestures, passing items and touching the case latches.
+- Open the pause menu with left Menu or a left-stick click on Quest and Index. The black cursor has a light rim for contrast on both row colors.
+- Remove floating dust above the table and the related setting.
+- Offer Debug VR Mod separately with 24 offline scenarios and a desktop preview.
+- Include the interaction, comfort, haptic and virtual-screen changes from the development builds below.
+
+## 1.2.1 - development build
 
 - Add VR Options to the main menu and its Options page. Switch play style before starting a run.
 - Combine the localized item description and grip hint on a single card. Match the pill and Double or Nothing panels to the settings menu.
