@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from retail import MOD, ROOT, build_release, install_copy, prepare_offline
+from retail import MOD, ROOT, automation_flags, build_release, install_copy, prepare_offline
 
 
 def write_launcher(path, stage, flags):
@@ -35,10 +35,10 @@ def verify(stage, desktop=False, rendered=False):
     flags = (["--windowed", "--resolution", "960x540", "--rendering-method", "forward_plus"]
              if desktop or rendered else ["--headless"])
     result = subprocess.run(
-        [str(stage / "Buckshot Roulette.exe"), *flags, "--xr-mode", "default", "--fixed-fps", "90",
+        [str(stage / "Buckshot Roulette.exe"), *flags, *automation_flags(desktop or rendered), "--xr-mode", "default", "--fixed-fps", "90",
          "--quit-after", "24000", "--", "--buckshot-vr",
          "--review-desktop-smoke" if desktop else "--review-check"],
-        cwd=stage, capture_output=True, timeout=270,
+        cwd=stage, capture_output=True, timeout=270, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     log = (result.stdout + result.stderr).decode("utf-8", errors="replace")
     if result.returncode or "REVIEW_QA failures=0" not in log or any(

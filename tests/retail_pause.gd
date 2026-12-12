@@ -43,6 +43,67 @@ func toggle(key: StringName) -> void:
 		left.set_input(key,state)
 		mod._process(.0)
 
+func title_click(button: Button) -> void:
+	var panel: Node = mod.menu_panel
+	var uv := button.get_global_rect().get_center() / Vector2(panel.PIXELS)
+	var point := Vector3((uv.x-.5)*panel.WIDTH,(.5-uv.y)*panel.HEIGHT,.37)
+	var glove = mod.rig.get_node("RightGlove")
+	var ray: Transform3D = panel.global_transform.translated_local(point)
+	glove.global_transform = ray * glove.index_ray.affine_inverse()
+	for state in [false,true,false]:
+		right.set_input(&"trigger_click",state)
+		mod._process(0.)
+		await get_tree().process_frame
+
+func title_options() -> void:
+	mod._process(0.)
+	mod.needs_anchor = false
+	mod._process(0.)
+	var panel: Node = mod.menu_panel
+	var menu: Node = mod.pause_menu
+	var manager: Node = menu.title_manager
+	var ui: Control = manager.parent_main
+	var speed := Engine.time_scale
+	check(menu.at_title and panel.added_buttons.size() == 2, "VR options available on the title and native options pages")
+	if not menu.at_title or panel.added_buttons.size() != 2: return
+	for i in 45: await get_tree().process_frame
+	var start: Button = ui.get_node("true button_start")
+	var options: Button = ui.get_node("true button_options")
+	var credits: Button = ui.get_node("true button_credits")
+	var exit: Button = ui.get_node("true button_exit")
+	var added := panel.added_buttons[0] as Button
+	check(not added.get_global_rect().intersects(options.get_global_rect()) and not added.get_global_rect().intersects(credits.get_global_rect()) and not added.get_global_rect().intersects(exit.get_global_rect()) and added.get_global_rect().position.y > start.get_global_rect().position.y, "new title row clears the native button hit areas")
+	if DisplayServer.get_name() != "headless":
+		var out := OS.get_environment("BUCKSHOT_VR_QA_CAPTURE_DIR")
+		if out: panel.surface.get_texture().get_image().save_png(out.path_join("title-canvas.png"))
+	await title_click(added)
+	check(menu.opened and not panel.visible and not get_tree().paused and is_equal_approx(Engine.time_scale,speed),"title button opens settings without stopping music or time")
+	if not menu.opened: return
+	check(menu.keys[0] == "full" and not menu.keys.has("Resume") and not menu.keys.has("Main menu"),"title offers Play style immediately and hides in-game navigation")
+	await capture("vr-options")
+	select(0)
+	check(mod.prefs.values.full,"choosing Full before Start applies to the next room")
+	select(1)
+	check(menu.page == "Controls","title controls open")
+	select(0,-1)
+	check(not mod.prefs.values.hints,"title toggle updates gesture hints")
+	select(0)
+	select(3)
+	select(6)
+	check(not menu.opened and panel.visible and manager.currentScreen == "main","return restores main screen")
+	await title_click(ui.get_node("true button_options"))
+	check(manager.currentScreen == "sub options","retail Options button still works")
+	await title_click(panel.added_buttons[1])
+	check(menu.opened and manager.currentScreen == "sub options","VR settings also open from retail Options")
+	if menu.opened: toggle(&"menu_button")
+	await title_click(manager.parent_suboptions.get_node("true button_exit sub options"))
+	check(manager.currentScreen == "main" and not menu.opened,"original Back button returns from Options")
+	toggle(&"menu_button")
+	check(menu.opened,"left Menu opens VR settings on the title screen")
+	if menu.opened: toggle(&"menu_button")
+	mod.prefs.values = mod.prefs.DEFAULTS.duplicate()
+	mod.prefs.save()
+
 func _run() -> void:
 	mod = get_node("/root/ModLoader/TableVR-Bootstrap")
 	get_tree().change_scene_to_file(mod.MAIN)
@@ -158,6 +219,7 @@ func _run() -> void:
 		if get_tree().current_scene != null and get_tree().current_scene.scene_file_path == mod.MENU: break
 	for i in 5: await get_tree().process_frame
 	check(get_tree().current_scene.scene_file_path == mod.MENU and not get_tree().paused, "Main menu uses the retail exit path")
+	await title_options()
 	get_tree().change_scene_to_file(mod.MAIN)
 	while get_tree().current_scene == null or get_tree().current_scene.scene_file_path != mod.MAIN: await get_tree().process_frame
 	mod._process(0)

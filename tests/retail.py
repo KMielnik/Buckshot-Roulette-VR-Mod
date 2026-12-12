@@ -83,13 +83,19 @@ def prepare_offline(stage, suite, *, review=False, cold_id=None, prepare=False):
     return profile
 
 
+def automation_flags(rendered):
+    # Keep unattended QA runs off the play surface. Desktop Review and
+    # interactive recording keep their normal launch options.
+    return ["--position", "-16000,-16000", "--audio-driver", "Dummy"] if rendered else []
+
+
 def prepare_graphics(stage):
     start = time.monotonic()
     proc = subprocess.run(
         [str(stage / "Buckshot Roulette.exe"), "--xr-mode", "default",
          "--rendering-method", "forward_plus", "--windowed", "--resolution", "512x256",
-         "--max-fps", "60", "--script", "res://prepare_graphics.gd"],
-        cwd=stage, capture_output=True, timeout=180,
+         "--max-fps", "60", *automation_flags(True), "--script", "res://prepare_graphics.gd"],
+        cwd=stage, capture_output=True, timeout=180, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     log = (proc.stdout + proc.stderr).decode("utf-8", errors="replace")
     if (proc.returncode or "[TableVR] desktop graphics preparation complete" not in log
@@ -111,7 +117,8 @@ def install_copy(game, loader, scratch, destination):
     # Match Install.cmd's Windows PowerShell environment even when this
     # Python process was launched from PowerShell 7.
     environment = {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"}
-    installed = subprocess.run(command, capture_output=True, timeout=150, env=environment)
+    installed = subprocess.run(command, capture_output=True, timeout=150, env=environment,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
     if installed.returncode:
         print(installed.stdout.decode(errors="replace"))
         print(installed.stderr.decode(errors="replace"))
@@ -121,11 +128,13 @@ def install_copy(game, loader, scratch, destination):
 
 
 def run(game, loader, suite, rendered=False, capture_dir=None, smoke=False, renderer="forward_plus",
-        cold=False, prepare=False):
+        cold=False, prepare=False, win=None):
     if os.name != "nt":
         raise SystemExit("Local retail testing requires Windows.")
     if cold and suite not in ("loading", "lobby-load", "journey", "hands", "multiplayer"):
         raise ValueError("Cold renderer profiles are for the performance suites.")
+    if win and (suite != "stereo" or win not in ("first", "repeat")):
+        raise ValueError("--win first/repeat requires --suite stereo.")
     if suite == "stereo" and renderer != "forward_plus":
         raise ValueError("The two-eye Vulkan suite requires Forward+.")
     if prepare and renderer != "forward_plus":
@@ -157,6 +166,8 @@ def run(game, loader, suite, rendered=False, capture_dir=None, smoke=False, rend
             command.extend(["--rendering-method", renderer, "--windowed", "--resolution", "960x540"])
         else:
             command.append("--headless")
+        if (not interactive or smoke) and suite != "showcase":
+            command.extend(automation_flags(rendered))
         if suite in ("loading", "lobby-load"):
             command.extend(["--max-fps", "90", "--disable-vsync"])
         elif suite == "heartbeat" or interactive:
@@ -168,11 +179,13 @@ def run(game, loader, suite, rendered=False, capture_dir=None, smoke=False, rend
         longer = suite in ("hands", "review", "journey", "stereo")
         if not interactive:
             command.extend(["--quit-after", "24000" if longer else "9000"])
-        timeout = 600 if suite == "showcase" else (240 if longer else 100)
+        timeout = 600 if suite == "showcase" else (480 if longer and rendered else 240 if longer else 130)
         proc = subprocess.run(
             command + ["--", "--buckshot-vr"], cwd=stage,
             capture_output=True, timeout=None if interactive and not smoke else timeout,
-            env={**os.environ, "BUCKSHOT_VR_QA_CAPTURE_DIR": str(capture_dir) if capture_dir else "",
+            creationflags=0 if interactive and not smoke else subprocess.CREATE_NO_WINDOW,
+            env={**os.environ, "BUCKSHOT_VR_QA_WIN": win or "",
+                 "BUCKSHOT_VR_QA_CAPTURE_DIR": str(capture_dir) if capture_dir else "",
                  "BUCKSHOT_VR_QA_SUITE": suite, "BUCKSHOT_VR_QA_SMOKE": "1" if smoke else ""},
         )
         log = (proc.stdout + proc.stderr).decode("utf-8", errors="replace")
@@ -205,7 +218,9 @@ if __name__ == "__main__":
     parser.add_argument("game_dir", type=Path)
     parser.add_argument("--loader-zip", type=Path)
     parser.add_argument("--suite", choices=SUITES, default="walk")
-    parser.add_argument("--rendered", action="store_true", help="Run the native Vulkan renderer in a desktop window.")
+    parser.add_argument("--rendered", action="store_true", help="Run Vulkan off screen for automated tests.")
+    parser.add_argument("--win", choices=("first", "repeat"),
+                        help="Test the car-to-title transition and another Start in the stereo suite.")
     parser.add_argument("--renderer", choices=("forward_plus", "mobile"), default="forward_plus",
                         help="Match the VR renderer by default. Mobile supports faster comparison runs.")
     parser.add_argument("--cold", action="store_true", help="Use a new private Vulkan cache for one timing run.")
@@ -214,5 +229,5 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true", help="Check desktop tracking and quit automatically.")
     args = parser.parse_args()
     succeeded = run(args.game_dir, args.loader_zip, args.suite, args.rendered, args.capture_dir,
-                    args.smoke, args.renderer, args.cold, args.prepare)
+                    args.smoke, args.renderer, args.cold, args.prepare, args.win)
     sys.exit(0 if succeeded else 1)

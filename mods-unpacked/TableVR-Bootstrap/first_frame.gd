@@ -13,7 +13,7 @@ func prepare(head: Camera3D, text: Node, interaction: Node, guide: Node) -> void
 		_sample(rounds.roundIndicatorParent)
 		_sample(rounds.roundIndicator)
 	if is_instance_valid(text):
-		for prototype in [text.dialogue,text.timer,guide.title]:
+		for prototype in [text.dialogue,text.timer]:
 			var sample := Label3D.new()
 			sample.font = prototype.font
 			sample.font_size = prototype.font_size

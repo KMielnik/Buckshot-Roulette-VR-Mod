@@ -17,7 +17,7 @@ const PROMPTS := {
 	"cigarettes":"LIFT TO YOUR FACE",
 	"expired medicine":"TURN THE PACK FACE DOWN",
 	"adrenaline":"TOUCH THE OTHER WRIST",
-	"inverter":"TURN YOUR WRIST",
+	"inverter":"TWIST WRIST OR GRIP THE DIAL",
 	"shotgun":"CHOOSE DEALER OR YOU"
 }
 var label := ""
@@ -155,14 +155,22 @@ func _swipe(palm: Vector3, desk: Transform3D) -> void:
 			ready = true
 			confirmed = true
 
+# The YOU choice is relative to the viewer's seat. Looking down at the
+# card must not drag that choice away from the hands. Leave a neutral
+# area and use different acquisition/release thresholds near its edge.
+static func personal_choice(palm: Vector3, direction: Vector3, eye: Vector3, keep: bool) -> bool:
+	var relative := eye + Vector3.DOWN * .15 - palm
+	if relative.length() < .095: return false
+	return direction.dot(relative.normalized()) > (.57 if keep else .70)
+
 func _decision(pose: Transform3D, palm: Vector3, eye: Transform3D, desk: Transform3D, fresh: bool, dt: float) -> void:
 	var dealer := desk * Vector3(0,-.04,-1.96)
-	var personal := eye * Vector3(0,-.19,-.03)
 	var aim := pose.basis.y
 	var next := ""
+	confirmed = false
 	if aim.dot(palm.direction_to(dealer)) > (.77 if choice == "text dealer" else .85):
 		next = "text dealer"
-	elif palm.distance_to(personal) > .15 and aim.dot(palm.direction_to(personal)) > (.79 if choice == "text you" else .88):
+	elif personal_choice(palm,aim,eye.origin,choice == "text you"):
 		next = "text you"
 	if next != choice:
 		ready = false
@@ -173,11 +181,10 @@ func _decision(pose: Transform3D, palm: Vector3, eye: Transform3D, desk: Transfo
 		label = "DEALER" if choice == "text dealer" else "YOU"
 		prompt = "TRIGGER TO CONFIRM"
 		var was_ready := ready
-		progress = minf(1,dwell / (.09 if choice == "text dealer" else .19))
+		progress = minf(1,dwell / (.09 if choice == "text dealer" else .125))
 		ready = progress >= 1
 		beat = ready and not was_ready
 		confirmed = fresh and ready and was_ready
 	else:
 		progress = 0
 		ready = false
-		confirmed = false

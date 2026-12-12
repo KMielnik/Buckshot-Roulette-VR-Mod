@@ -118,6 +118,8 @@ func _physics_process(delta: float) -> void:
 		focus_time = minf(.13, focus_time + delta)
 		marker.scale = Vector3.ONE * marker_size * lerpf(1.48, 1.0, smoothstep(0,.13,focus_time))
 		marker.global_position = hit.position + hit.normal * 0.10
+	if marker.visible and is_instance_valid(full_input) and not pending:
+		full_input.pointer_hover(branch)
 	if pending:
 		pending = false
 		if marker.visible:

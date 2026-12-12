@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1 — local candidate
+
+- Add VR Options to the main menu and its Options page. Switch play style before starting a run.
+- Combine the localized item description and grip hint on a single card. Match the pill and Double or Nothing panels to the settings menu.
+- Make the YOU choice easier to reach with either leading hand. Keep the confirmed visual pose steady until the original game responds.
+- Move the cash-case motor with its load. Open each clasp on fingertip or palm contact and keep grip and pointer alternatives.
+- Add an optional two-hand cigarette draw, a lit tip and drifting smoke, plus a two-hand inverter dial with tactile clicks. Keep the original one-hand gestures.
+- Replace the bright Dealer droplets with a short, dark spray and mist in world space.
+- Retire the score and unlock viewports before the title returns. Test both first and repeat wins through the next Start. The reported Quest crash still needs a hardware retest.
+
 ## 1.2.0 — local candidate
 
 - Keep Pointer as the default. Add optional Full interactions for both hands, nine items, passing, drawing, placement, target choice and reversible previews.
@@ -9,7 +19,7 @@
 - Load room resources during transitions. Include optional desktop graphics preparation. Final scene attachment may still hitch.
 - Fix a timing-dependent ending that could pin the view to the table. Keep the animated payout in frame. Add a two-eye Vulkan test for the full car transition and the multiplayer screen.
 - Add a separate offline scenario picker and desktop controls to the test tools. The player ZIP excludes the test code.
-- Pending physical Quest checks and an online two-player test.
+- A Quest 3 playthrough and private review supplied the feedback for 1.2.1. A two-player online match remains unverified.
 
 ## 1.1.0 — local candidate
 

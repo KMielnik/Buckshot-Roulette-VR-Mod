@@ -53,6 +53,8 @@ func _take(name_text: String, tilt := -29.0, yaw := 0.0, fov := 78.0) -> void:
 	if not preview: return
 	camera.global_transform = rig.global_transform * Transform3D(Basis.from_euler(Vector3(deg_to_rad(tilt),deg_to_rad(yaw),0)),Vector3.ZERO)
 	camera.fov = fov
+	# The shared item card has its own update-once viewport.
+	await RenderingServer.frame_post_draw
 	preview.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	preview.get_texture().get_image().save_png(output.path_join(name_text+".png"))
@@ -110,6 +112,39 @@ func grab(label: String, side: int, direct := false) -> void:
 	palm(side,Vector3(.135 if side else -.135,-.265,-.43))
 	simulate(22)
 
+func rotate_pair(primary: int) -> void:
+	var second := 1-primary
+	var anchor := Vector3(.045 if primary else -.045,-.265,-.48)
+	var arc := 1. if primary else -1.
+	var attached := true
+	# Keep the original wrist unchanged, including at the antipode.
+	for i in 67:
+		var separation := Vector3.FORWARD.rotated(Vector3.UP,arc * float(i) * PI / 66.) * .225
+		palm(primary,anchor)
+		palm(second,anchor + separation)
+		simulate()
+		var offset: Vector3 = (full._palm(second) - full.prop.contact).normalized()
+		attached = attached and full.support and full.prop.global_transform.basis.y.normalized().dot(offset) > .997
+	check(attached, "two-hand frame survives the full arc with the original wrist unchanged")
+	simulate(16)
+	check(full.rules.ready and full.rules.choice == "text you" and actions.is_empty(), "reversed two-hand choice is stable, deliberate and reversible")
+	await _take("both-you",-15)
+	var hold: Basis = full.prop.global_transform.basis
+	palm(second,anchor)
+	simulate(2)
+	check(full.support and hold.is_equal_approx(full.prop.global_transform.basis),"nearly overlapping hands do not flip the frame")
+	palm(second,anchor + Vector3.BACK * .225,0.)
+	simulate()
+	palm(second,anchor + Vector3.BACK * .225,1.)
+	simulate(15)
+	check(full.support and full.rules.ready and full.rules.choice == "text you","support can join on the near side")
+	tracks[second].invalidate_pose(&"grip")
+	simulate(2)
+	check(not full.support and full.hands[second].hold_curl < 0 and actions.is_empty(),"losing support tracking clears the second hand")
+	palm(second,anchor + Vector3.BACK * .225,1.)
+	simulate(2)
+	check(not full.support,"reacquisition requires a fresh squeeze")
+
 func put_back(side: int) -> void:
 	palm(side,Vector3(.20 if side else -.20,-.26,-.38),0.)
 	simulate(22)
@@ -121,11 +156,13 @@ func reach_hints() -> void:
 	ray(1,b,0,false,Vector3(.1,-.12,-.22))
 	simulate(3)
 	if not full.guide.other_ring.visible or not full.guide.left_beam.visible:
-		print("HANDS_QA blocker ",full.hover_names," ",full.hover_at," direct ",full.direct," ",full.guide.detail.text)
+		print("HANDS_QA blocker ",full.hover_names," ",full.hover_at," direct ",full.direct," ",full.guide.card.instruction)
 	check(full.guide.visible and full.guide.other_ring.visible and full.guide.left_beam.visible,"distinct targets show both hover marks and an offhand beam")
 	ray(0,a,.39)
 	simulate(3)
-	check(full.hint_side == 0 and full.guide.detail.text == "HOLD LEFT GRIP" and full.guide.title.text == "BEER", "partial left squeeze selects the corresponding help without taking")
+	check(full.hint_side == 0 and full.guide.card.instruction == "HOLD LEFT GRIP" and full.guide.card.caption == tr("BEER"), "partial left squeeze selects the corresponding help without taking")
+	check(full.guide.card.description == tr("BEER DESC").replace("\n"," ").strip_edges() and not full.guide.card.description.is_empty(), "selected hand owns one description with its own localized name")
+	await _take("single-card",-25)
 	mod.prefs.values.text = 140
 	mod._settings("text")
 	simulate(2)
@@ -133,13 +170,19 @@ func reach_hints() -> void:
 	await _take("left-hint",-28)
 	ray(1,a,0)
 	simulate(2)
-	check(not full.guide.other_ring.visible and full.guide.detail.text == "HOLD EITHER GRIP","one object has one marker when both hands point")
+	check(not full.guide.other_ring.visible and full.guide.card.instruction == "HOLD EITHER GRIP","one object has one marker when both hands point")
 	mod.prefs.values.beam = false
 	simulate(2)
 	check(not full.guide.left_beam.is_visible_in_tree() and not rig.get_node("Right/Direction").visible,"beam option also turns off the left helper")
 	mod.prefs.values.hints = false
 	simulate()
-	check(not full.guide.visible,"quiet mode hides grip cues")
+	check(not full.guide.visible or full.guide.card.instruction.is_empty(),"quiet mode hides grip cues")
+	ray(1,b,0,false,Vector3(.1,-.12,-.22))
+	mod.prefs.values.full = false
+	simulate(3)
+	check(full.guide.visible and not full.guide.card.instruction and full.guide.card.description == tr("MAGNIFIER DESC").replace("\n"," ").strip_edges(),"pointer mode retains the translated description without a grip hint")
+	await _take("pointer-card",-25)
+	mod.prefs.values.full = true
 	mod.prefs.values.beam = true
 	mod.prefs.values.hints = true
 	mod.prefs.values.text = 100
@@ -158,7 +201,7 @@ func exchange() -> void:
 	check(not full.passing,"already-squeezed hand cannot take an item")
 	palm(0,Vector3(.033,-.27,-.43),0.)
 	simulate(18)
-	check(full.guide.detail.text.contains("PASS") and not full.passing, "bringing the free hand close explains the pass")
+	check(full.guide.card.instruction.contains("PASS") and not full.passing, "bringing the free hand close explains the pass")
 	for squeeze in [0.,1.]:
 		palm(0,Vector3(.033,-.27,-.43),squeeze)
 		simulate()
@@ -368,8 +411,168 @@ func _steal_window() -> void:
 	for i in 640:
 		await get_tree().process_frame
 		simulate()
+		if i == 30: await _take("timed-held",-14)
 	check(ticks == [3,2,1] and not mod.table_text.timer.visible,"three final countdown cues and clean dismissal")
 	check(full.side_held == -1 and full.prop.masks.is_empty() and actions.size() == 1 and not table.manager.itemInteraction.stealing and table.manager.cursor.cursor_visible,"timeout restores the item and native permission without a duplicate")
+
+func dial_flow() -> void:
+	for owner in [0,1]:
+		var other: int = 1-owner
+		var sense := 1. if owner else -1.
+		var first := Vector3(.078*sense,-.215,-.368)
+		var second := first + Vector3(-.124*sense,.023,.013)
+		await fresh(["inverter"])
+		grab("inverter",owner)
+		if not full.prop.dial:
+			check(false,"inventory dial available")
+			return
+		var neutral := Basis(Vector3.RIGHT,PI*.5)
+		palm(owner,first)
+		palm(other,second,0.)
+		simulate(19)
+		check(full.guide.card.instruction.contains("DIAL"),"a free hand near the dial prompts for grip")
+		palm(other,second,1.)
+		simulate(3)
+		check(full.passing and actions.is_empty(),"grip by itself holds the dial without using it")
+		palm(other,second,1.,neutral.rotated(Vector3.BACK,1.71))
+		simulate(3)
+		palm(other,second)
+		simulate(3)
+		check(actions.is_empty() and absf(full.prop.dial_angle) < .02,"one discontinuous tracking sample cannot spend the inverter")
+		for i in 32:
+			var both := neutral.rotated(Vector3.BACK,float(i)/31.)
+			palm(owner,first,1.,both)
+			palm(other,second,1.,both)
+			simulate()
+		check(actions.is_empty() and absf(full.prop.dial_angle) < .02, "turning both wrists together ignores common motion")
+		palm(owner,first)
+		palm(other,second,1.,neutral.rotated(Vector3.BACK,.45*sense))
+		simulate(4)
+		check(actions.is_empty() and absf(full.prop.dial_angle)>.39 and full.prop.clicks==1,"partial twist previews a dial detent")
+		await _take("dial-preview-"+str(owner),-24,0,62)
+		palm(other,second,0.)
+		simulate(5)
+		check(actions.is_empty() and not full.passing and full.prop.dial.transform.is_equal_approx(full.prop.dial_rest), "release resets dial without spending it")
+		palm(other,second,1.)
+		simulate()
+		if not owner:
+			palm(owner,first,0.)
+			simulate(15)
+			check(full.side_held==other and actions.is_empty(),"dial item still passes on first grip release")
+			put_back(other)
+			continue
+		var before: String = table.actor.shellSpawner.sequenceArray[0]
+		for i in 23:
+			palm(other,second,1.,neutral.rotated(Vector3.BACK,-.815*sense*i/22.))
+			simulate()
+		check(actions.size()==1 and actions[0][2]=="inverter","opposite twist completes exactly one native inverter use")
+		palm(other,second,0.)
+		for i in 353:
+			await get_tree().process_frame
+			simulate()
+			if i==71: await _take("dial-live",-24,0,62)
+		check(table.actor.shellSpawner.sequenceArray[0]!=before and actions.size()==1 and full.prop.masks.is_empty() and full.handoff.masks.is_empty(),"game resolves the inversion and restores the dial")
+
+func pack_preview(side: int) -> void:
+	grab("cigarettes",side)
+	simulate(16)
+	var sign_x := 1. if side else -1.
+	var box := Vector3(.105*sign_x,-.21,-.37)
+	var away := Vector3(-.25*sign_x,-.27,-.32)
+	var close := box + Vector3(-.139*sign_x,.069,.02)
+	var second := 1-side
+	var pack: Node = full.pack
+	check(pack.active and not pack.drawn and actions.is_empty(),"the original carton and both moving parts are available")
+	if not pack.active: return
+	palm(side,box,1.,Basis(Vector3.RIGHT,1.12))
+	palm(second,away,1.)
+	simulate(3)
+	palm(second,close,1.)
+	simulate(20)
+	check(pack.opening == 1 and not pack.drawn and actions.is_empty(),"wrist or nearby hand opens only the lid, an old squeeze cannot take one")
+	await _take("pack-open",-26,0,66)
+	palm(second,close,0.)
+	simulate(8)
+	palm(second,close,1.)
+	simulate(9)
+	await _take("pack-take",-23,0,65)
+	palm(second,Vector3(-.112*sign_x,-.169,-.324),1.)
+	simulate(18)
+	check(pack.drawn and pack.picked == 1. and full.hands[second].pinching and not full.passing and actions.is_empty(), "free grip takes one piece without a pass or item use")
+	var gap: Vector3 = full.hands[second].finger_gap()
+	check(pack.stick.global_position.distance_to(gap)<.016*units,"piece follows the posed index and middle fingers")
+	await _take("pack-drawn-"+str(side),-21,0,63)
+
+func pack_flow() -> void:
+	await fresh(["cigarettes"])
+	var before: int = table.rounds.playerData.stat_cigSmoked
+	await pack_preview(0)
+	if not full.pack.active: return
+	put_back(1)
+	check(full.side_held<0 and not full.pack.active and not full.hands[1].pinching and full.prop.masks.is_empty() and actions.is_empty(),"release before use returns the complete pack")
+	palm(0,Vector3(-.28,-.35,-.24),0.)
+	simulate(8)
+	await pack_preview(0)
+	if not full.pack.active: return
+	tracks[1].invalidate_pose(&"grip")
+	tracks[1].invalidate_pose(&"aim")
+	simulate(24)
+	check(full.side_held<0 and full.prop.masks.is_empty() and table.items.numberOfOccupiedGrids == 1 and actions.is_empty(),"losing extraction tracking cancels without using inventory")
+	for i in 2: palm(i,Vector3(.32 if i else -.32,-.23,-.27),0.)
+	simulate(5)
+	await pack_preview(1)
+	if not full.pack.active: return
+	check(full.pack.side == 1,"either hand can own the pack")
+	palm(1,Vector3(.19,-.29,-.36),0.)
+	simulate(20)
+	check(full.pack.drawn and not full.pack.carton.visible and full.pack.stick.visible and actions.is_empty(),"relaxing the first hand keeps the piece in the other fingers")
+	palm(0,Vector3(-.076,-.12,-.17),1.)
+	simulate(21)
+	check(actions.size()==1 and actions[0][0]==0 and actions[0][2]=="cigarettes","face gesture requests one native use for the drawing hand")
+	if not full.pack.committed: return
+	var loose: MeshInstance3D = full.pack.actor.get_parent().get_node("cigarette box pivot parent/cigarette box_cigarette unparented")
+	var had_ember := false
+	var had_smoke := false
+	palm(0,Vector3(-.124,-.18,-.34),1.)
+	for i in 529:
+		await get_tree().process_frame
+		simulate()
+		if full.pack.committed and full.pack.ember.visible:
+			had_ember = had_ember or (full.pack.clip_time>=1.55 and full.pack.clip_time<=3.05 and loose.layers == 0)
+			had_smoke = had_smoke or (full.pack.smoke != null and full.pack.smoking and (DisplayServer.get_name()=="headless" or full.pack.smoke.emitting))
+		if i == 201:
+			check(full.pack.ember.is_visible_in_tree() and full.pack.stick.to_local(full.pack.ember.global_position).y < full.pack.stick.get_aabb().position.y,"tip sits just beyond the paper")
+			check(full.hands[0].pinching and full.pack.stick.global_position.distance_to(full.hands[0].finger_gap())<.017*units, "a held grip can inspect the lit tip")
+			palm(0,Vector3(-.08,-.14,-.17),0.)
+		if i == 235: check(full.pack.at_mouth and not full.hands[0].pinching,"letting go after use frees the hand without aborting the effect")
+		if i in [51,161,199,254,313]: await _take("pack-use"+str(i),-20,0,80)
+	check(had_ember and had_smoke and not full.pack.active and not full.pack.ember.visible and not full.hands[0].pinching,"ember and smoke follow the animation, then release both hands")
+	check(loose.layers != 0 and full.pack.masks.is_empty() and full.prop.masks.is_empty() and full.handoff.masks.is_empty(),"all pack and lighter visuals restored")
+	check(actions.size()==1 and table.items.numberOfOccupiedGrids == 0 and table.rounds.playerData.stat_cigSmoked == before + 1 and table.items.numberOfCigs_player==0,"one native statistic, consumption and permission cycle")
+
+func impact_frames() -> void:
+	await fresh([])
+	for i in 84:
+		await get_tree().process_frame
+		simulate()
+	table.manager.cursor.SetCursor(false,false)
+	table.actor.shellSpawner.sequenceArray.assign(["live","blank","live"])
+	await _take("impact-before",-6,0,58)
+	table.actor.Shoot("dealer")
+	var fx: Node = mod.dealer_impact
+	for i in 400:
+		await get_tree().process_frame
+		simulate()
+		if fx.visible: break
+	check(fx.visible,"native live recoil emits one impact")
+	if not fx.visible: return
+	print("HANDS_QA impact width ",fx.head_width," local ",rig.to_local(fx.global_position)/units)
+	for millis in [30,65,112,175,245,335,470,655]:
+		while fx.visible and fx.elapsed < millis * .001:
+			await get_tree().process_frame
+			simulate()
+		await _take("impact-%03d"%millis,-6,0,58)
+	check(not fx.visible,"no persistent effect in either eye")
 
 func _run() -> void:
 	mod = get_node("/root/ModLoader/TableVR-Bootstrap")
@@ -391,7 +594,10 @@ func _run() -> void:
 		preview.add_child(camera)
 		camera.make_current()
 	if OS.get_environment("BUCKSHOT_VR_GESTURE_CASE"):
-		await gestures()
+		if OS.get_environment("BUCKSHOT_VR_GESTURE_CASE") == "impact": await impact_frames()
+		elif OS.get_environment("BUCKSHOT_VR_GESTURE_CASE") == "pack": await pack_flow()
+		elif OS.get_environment("BUCKSHOT_VR_GESTURE_CASE") == "dial": await dial_flow()
+		else: await gestures()
 		await table.leave()
 		print("HANDS_QA failures=",failures)
 		get_tree().quit(failures)
@@ -430,6 +636,7 @@ func _run() -> void:
 	var offset: Vector3 = (full._palm(0)-full.prop.contact).normalized()
 	check(full.prop.global_transform.basis.y.normalized().dot(offset) > .997,"support follows between physics ticks")
 	await _take("support",-18)
+	await rotate_pair(1)
 	palm(0,second,0.)
 	simulate()
 	check(not full.support and full.side_held == 1,"releasing the second hand preserves the primary grasp")
@@ -467,6 +674,10 @@ func _run() -> void:
 	ray(1,Vector3(0,-.04,-1.96),1.,true)
 	simulate(1)
 	check(full.waiting=="text dealer" and actions.size()==1,"choice waits for the retail UI")
+	var frozen: Transform3D = full.prop.global_transform
+	palm(1,Vector3(-.25,-.42,-.33),0.,Basis(Vector3.RIGHT,-1.2))
+	mod._process(DT)
+	check(full.decision_pose.locked and full.prop.global_position.distance_to(frozen.origin) < .03*units,"choice stays anchored during UI transfer")
 	for i in 6:
 		await get_tree().physics_frame
 		simulate()
@@ -475,22 +686,51 @@ func _run() -> void:
 	for i in 292:
 		await get_tree().process_frame
 		simulate()
-		if i == 98: await _take("decision-hold",-10)
+		if i == 98:
+			var drift: float = full.prop.global_position.distance_to(frozen.origin) / units
+			check(full.decision_pose.locked and drift < .03 and full.prop.global_transform.basis.y.normalized().dot(frozen.basis.y.normalized()) > .999, "releasing and moving cannot redirect a committed choice")
+			check(full.hands[1].shell.global_position.distance_to(full.hands[1].global_position) > .12 * units,"display hand stays with the prop while its tracker moves")
+			await _take("decision-hold",-10)
 	check(full.handoff.side < 0 and full.prop.masks.is_empty() and table.rounds.health_opponent == expected_health,"native result follows the post-drink sequence and restores visuals")
+	check(not full.decision_pose.locked and full.hands[1].shell.transform.is_equal_approx(full.hands[1].resting_shell),"display hand resumes tracking after the native response")
 	await fresh([])
 	grab("shotgun",0)
 	ray(0,Vector3(0,-.18,.0),1.,true)
 	simulate(24)
 	check(actions.is_empty() and full.rules.choice == "text you", "held trigger while changing target cannot fire")
-	ray(0,Vector3(0,-.18,.0),1.,false)
-	simulate(2)
-	ray(0,Vector3(0,-.18,.0),1.,true)
+	# Rejoin with a second controller already on the alternate side.
+	var first := Vector3(-.045,-.265,-.48)
+	second = first + Vector3.BACK*.225
+	palm(0,first)
+	palm(1,second,0.)
+	simulate(3)
+	palm(1,second)
+	simulate(18)
+	check(full.support and full.rules.ready and full.rules.choice == "text you" and actions.is_empty(),"left-handed two-controller selection arms without a wrist flip")
+	palm(0,first,1.,Basis(Vector3.RIGHT,PI/2),true)
 	simulate(1)
 	for i in 6:
 		await get_tree().physics_frame
 		simulate()
 	check(actions.size() == 2 and actions[1][1]=="text you", "fresh press confirms the alternate native choice")
+	var self_anchor: Transform3D = full.prop.global_transform
+	var second_shell: Vector3 = full.hands[1].shell.global_position
+	palm(0,Vector3(-.45,-.11,-.54),1.)
+	palm(1,Vector3(.32,-.185,-.33),1.)
+	for i in 306:
+		await get_tree().process_frame
+		simulate()
+		if i == 26:
+			check(full.decision_pose.secondary == 1 and full.hands[1].shell.global_position.distance_to(second_shell)<.03*units,"second display hand stays in the confirmed frame")
+			palm(1,Vector3(.32,-.185,-.33),0.)
+		if i == 32:
+			check(full.decision_pose.secondary == -1 and full.hands[1].shell.transform.is_equal_approx(full.hands[1].resting_shell) and full.hands[1].hold_curl < 0,"relaxing the second grip releases only that display hand")
+		if i == 137:
+			check(full.decision_pose.locked and full.prop.global_position.distance_to(self_anchor.origin) < .03*units,"alternate choice remains in its confirmed pose")
+	check(full.handoff.responded and not full.decision_pose.locked and full.handoff.side == -1, "native player response releases the alternate choice exactly once")
 	await distribution()
+	await dial_flow()
+	await pack_flow()
 	await gestures()
 	await table.leave()
 	print("HANDS_QA failures=",failures)

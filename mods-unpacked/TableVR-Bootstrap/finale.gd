@@ -35,14 +35,23 @@ var old_layers := {}
 var entry := Transform3D.IDENTITY
 var blend := 0.0
 var continue_armed := false
+var score_retired := false
+var unlock_retired := false
+var shared_canvas := false
 var car_frame := Transform3D.IDENTITY
 var car_anchored := false
 var cash: Label
 var payout_position := Vector2.ZERO
 var payout_pivot := Vector2.ZERO
 const CASE_REACH_M := .43
-var tray: Node3D
-var tray_home := Vector3.ZERO
+const DELIVERY := &"move to table"
+var travel: Animation
+var original_library: AnimationLibrary
+var local_library: AnimationLibrary
+var last_key := 0
+var motion_track := -1
+var stop_at := 0.0
+var original_stop := Vector3.ZERO
 var tray_shift := Vector3.ZERO
 var delivered := false
 
@@ -60,33 +69,66 @@ func mount(camera: Camera3D, interaction: Node) -> bool:
 		_started(PAN)
 	return true
 
-# The carrier animation moves its root. The tray beneath it owns the
-# visible case, both latch collision bodies and the lid. Slide all together
-# during delivery, before the game unlocks the controls.
-func deliver_case(seat: Transform3D, units: float) -> void:
-	if active or delivered or not brief.parent_machine.visible: return
-	var machine: AnimationPlayer = brief.anim_machine
-	var moving := machine.current_animation == "move to table"
-	if not moving and not brief.intbranch_L.interactionAllowed and not brief.intbranch_R.interactionAllowed:
-		return
-	if tray == null:
-		var parent := brief.intbranch_L.get_parent().get_parent() as Node3D
-		if parent == null or parent.get_parent() != brief.parent_machine or not parent.is_ancestor_of(brief.intbranch_R) or not parent.is_ancestor_of(brief.anim_lid):
+# The motor is the root mesh. Extending only the child tray leaves the
+# visible motor behind. Give this scene its own copy of the position track
+# before playback. The animation player still owns the entire movement.
+func prepare_delivery(seat: Transform3D, units: float) -> void:
+	var player: AnimationPlayer = brief.anim_machine
+	var motor := brief.parent_machine as Node3D
+	if active or delivered or not motor or motor.visible or not player or player.is_playing(): return
+	if travel == null:
+		if player.get_node_or_null(player.root_node) != motor or not player.has_animation_library(&""): return
+		for child in [brief.intbranch_L,brief.intbranch_R,brief.anim_lid]:
+			if not motor.is_ancestor_of(child): return
+		var stock := player.get_animation_library(&"")
+		if not stock.has_animation(DELIVERY): return
+		var clip := stock.get_animation(DELIVERY)
+		motion_track = clip.find_track(".:position", Animation.TYPE_VALUE)
+		if motion_track < 0: return
+		last_key = clip.track_get_key_count(motion_track)-1
+		if last_key < 1: return
+		original_stop = clip.track_get_key_value(motion_track,last_key)
+		stop_at = clip.track_get_key_time(motion_track,last_key)
+		var unique := AnimationLibrary.new()
+		travel = clip.duplicate() as Animation
+		for name in stock.get_animation_list():
+			unique.add_animation(name,travel if name == DELIVERY else stock.get_animation(name))
+		player.remove_animation_library(&"")
+		if player.add_animation_library(&"",unique) != OK:
+			player.add_animation_library(&"",stock)
+			travel = null
 			return
-		var animation := machine.get_animation("move to table")
-		var track := animation.find_track(".:position", Animation.TYPE_VALUE)
-		if track < 0: return
-		var final_local: Vector3 = animation.track_get_key_value(track, animation.track_get_key_count(track)-1)
-		var destination: Vector3 = brief.parent_machine.get_parent_node_3d().to_global(final_local)
-		var at: Vector3 = brief.intbranch_L.get_parent().global_position + destination - brief.parent_machine.global_position
-		var distance := (seat.origin - at).dot(seat.basis.z)
-		tray_shift = seat.basis.z * clampf(distance - CASE_REACH_M * units, 0, units * 1.25)
-		tray = parent
-		tray_home = tray.position
-	var t := smoothstep(2.0,4.0,machine.current_animation_position) if moving else 1.0
-	tray.position = tray_home + brief.parent_machine.global_transform.basis.inverse() * (tray_shift * t)
-	delivered = t >= 1.0
+		local_library = unique
+		original_library = stock
+	var frame := motor.get_parent_node_3d().global_transform
+	var delta := frame * original_stop - motor.global_position
+	var at: Vector3 = brief.intbranch_L.get_parent().global_position + delta
+	var distance := (seat.origin - at).dot(seat.basis.z)
+	tray_shift = seat.basis.z * clampf(distance - CASE_REACH_M * units, 0, units * 1.25)
+	travel.track_set_key_value(motion_track,last_key,original_stop + frame.basis.inverse() * tray_shift)
 
+func deliver_case() -> void:
+	if active or delivered or travel == null or not brief.parent_machine.visible: return
+	var machine: AnimationPlayer = brief.anim_machine
+	delivered = (machine.current_animation == DELIVERY and machine.current_animation_position >= stop_at) or (
+		brief.intbranch_L.interactionAllowed or brief.intbranch_R.interactionAllowed)
+
+func _restore_delivery() -> void:
+	if not is_instance_valid(brief) or original_library == null: return
+	var player := brief.anim_machine as AnimationPlayer
+	if not player or not player.has_animation_library(&"") or player.get_animation_library(&"") != local_library: return
+	var running := player.current_animation == DELIVERY
+	var clock := player.current_animation_position if running else 0.0
+	player.remove_animation_library(&"")
+	player.add_animation_library(&"",original_library)
+	if running and is_inside_tree() and player.is_inside_tree():
+		player.play(DELIVERY)
+		player.seek(clock,true)
+	elif delivered and is_instance_valid(brief.parent_machine):
+		brief.parent_machine.position = original_stop
+	original_library = null
+	local_library = null
+	travel = null
 
 func open_if_ready(allowed: bool) -> bool:
 	if allowed and not opened_lid and not active and brief.latchRaisedL and brief.latchRaisedR and brief.intbranch_lid.interactionAllowed and not brief.intbranch_lid.interactionInvalid:
@@ -138,13 +180,35 @@ func camera_frame(delta: float) -> Transform3D:
 func in_car() -> bool:
 	return active and ending.animator_cam.current_animation == CAR_CLIP
 
+func returning() -> bool:
+	return active and not ending.isActive
+
+# The native screen fades for three seconds before the scene is replaced.
+# Disconnect the shared canvas while both worlds are still alive. A first
+# win then needs only the independent unlock layer for its own fade.
+func _update_outro() -> bool:
+	if not returning(): return false
+	if not score_retired and ending.viewblocker.color.a >= .999:
+		score_retired = true
+		for motion in [ending.animator_cash, ending.animator_congrats, ending.animator_anykey]:
+			if is_instance_valid(motion) and motion.is_playing(): motion.pause()
+		_release_canvas()
+		print("[TableVR] returning to title, score canvas released")
+	var unlock: Node = ending.unlocker
+	if not score_retired or unlock_retired or unlock.dia.dialogueUI != unlock.ui: return false
+	if unlock.ui.self_modulate.a < .035 and unlock.anim.assigned_animation == &"fade":
+		unlock_retired = true
+		_release_canvas()
+		return false
+	if not shared_canvas: _share_canvas()
+	return true
+
 func present(allowed: bool, hand: XRController3D) -> void:
 	if not active: return
-	panel.visible = allowed and in_car()
+	var unlocking := _update_outro()
+	panel.visible = allowed and in_car() and (not score_retired or unlocking)
 	surface.render_target_update_mode = SubViewport.UPDATE_ALWAYS if panel.visible else SubViewport.UPDATE_DISABLED
 	if panel.visible:
-		# The first-time unlock label is drawn over the game's black exit fade.
-		var unlocking: bool = not ending.isActive and ending.unlocker.dia.dialogueUI == ending.unlocker.ui
 		var layer := UNLOCK_LAYER if unlocking else HUD_LAYER
 		if surface.canvas_cull_mask != layer:
 			surface.canvas_cull_mask = layer
@@ -155,7 +219,7 @@ func present(allowed: bool, hand: XRController3D) -> void:
 			frame * (Vector3(0, 0, -1.45) * units))
 	var aim := hand.get_node_or_null("../Right") as XRController3D
 	var tracked := hand.get_has_tracking_data() or (aim != null and aim.get_has_tracking_data())
-	if not allowed or not ending.waitingForInput or not tracked:
+	if not allowed or returning() or not ending.waitingForInput or not tracked:
 		continue_armed = false
 	elif not hand.is_button_pressed(&"trigger_click"):
 		continue_armed = true
@@ -179,7 +243,7 @@ func _make_score_panel() -> void:
 	surface.disable_3d = true
 	surface.transparent_bg = true
 	surface.gui_disable_input = true
-	surface.world_2d = desk_camera.get_viewport().world_2d
+	_share_canvas()
 	# Unregister from the shared audio world before this viewport dies.
 	surface.tree_exiting.connect(_release_canvas)
 	surface.canvas_cull_mask = HUD_LAYER
@@ -210,18 +274,30 @@ func _make_score_panel() -> void:
 	panel.hide()
 	add_child(panel)
 
+func _share_canvas() -> void:
+	surface.world_2d = desk_camera.get_viewport().world_2d
+	shared_canvas = true
+
 func _release_canvas() -> void:
-	if is_instance_valid(surface): surface.world_2d = World2D.new()
+	if not shared_canvas or not is_instance_valid(surface) or not surface.is_inside_tree(): return
+	shared_canvas = false
+	surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	surface.audio_listener_enable_2d = false
+	surface.world_2d = World2D.new()
 
 
-func unmount() -> void:
-	if is_instance_valid(cash):
-		cash.pivot_offset = payout_pivot
-		cash.position = payout_position
+func unmount(leaving_scene := false) -> void:
+	_release_canvas()
+	# On a live XR stop, restore the desktop view. On a scene change,
+	# writing a Control as it leaves can enqueue redraws after its deletion.
+	if not leaving_scene:
+		if is_instance_valid(cash):
+			cash.pivot_offset = payout_pivot
+			cash.position = payout_position
+		_restore_delivery()
+		for item in old_layers:
+			if is_instance_valid(item): item.visibility_layer = old_layers[item]
 	cash = null
-	if is_instance_valid(tray): tray.position = tray_home
 	if is_instance_valid(ending) and is_instance_valid(ending.animator_pan) and ending.animator_pan.animation_started.is_connected(_started):
 		ending.animator_pan.animation_started.disconnect(_started)
-	for item in old_layers:
-		if is_instance_valid(item): item.visibility_layer = old_layers[item]
 	old_layers.clear()

@@ -34,6 +34,29 @@ func _gesture_checks() -> void:
 	for rate in [60,72,80,90,120,144]:
 		var dt := 1. / float(rate)
 		var tag: String = " at %d Hz" % rate
+		var pair := preload("res://mods-unpacked/TableVR-Bootstrap/decision_pose.gd").new()
+		var pivot := desk * Vector3(.05,-.27,-.48)
+		var initial := Transform3D(Basis(desk.basis.x,-desk.basis.z,desk.basis.y),pivot)
+		var viewer := desk.rotated_local(Vector3.RIGHT,-.87)
+		var near_side := desk.basis.z*.225
+		_check(pair.can_join(initial.basis.y,near_side,pivot,viewer.origin) and not pair.can_join(initial.basis.y,near_side*.1,pivot,viewer.origin),"near-side join with overlap guard"+tag)
+		var pose := initial
+		var stable := true
+		rules.begin("shotgun",pose,pivot)
+		for i in range(rate+1):
+			var axis := (-desk.basis.z).rotated(Vector3.UP,PI*i/rate)
+			pose = pair.orient(initial,pivot,axis*.225)
+			rules.step("shotgun",pose,pivot,viewer,pivot+axis*.225,desk,true,dt)
+			stable = stable and pose.basis.y.dot(axis) > .999 and pose.basis.determinant() > .99 and not rules.confirmed
+		for i in ceili(rate*.17):
+			rules.step("shotgun",pose,pivot,viewer,pivot+near_side,desk,true,dt)
+		_check(stable and rules.ready and rules.choice=="text you" and not rules.confirmed,"continuous two-controller arc and stale click"+tag)
+		_check(pair.orient(initial,pivot,Vector3.ZERO).is_equal_approx(pose),"coincident hands retain the last stable frame"+tag)
+		rules.step("shotgun",pose,pivot,viewer,pivot+near_side,desk,false,dt)
+		rules.step("shotgun",pose,pivot,viewer,pivot+near_side,desk,true,dt)
+		_check(rules.confirmed,"fresh edge after intentional dwell"+tag)
+		var direct := pair.orient(initial,pivot,-near_side)
+		_check(direct.basis.is_finite() and direct.basis.y.dot(initial.basis.y) > .999, "one-tick reversal remains finite"+tag)
 		rules.begin("beer",desk,start)
 		for i in rate:
 			rules.step("beer",desk,near,desk,Vector3.INF,desk,false,dt)

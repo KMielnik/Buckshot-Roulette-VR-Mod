@@ -9,6 +9,7 @@ const Guide := preload("res://mods-unpacked/TableVR-Bootstrap/gesture_guide.gd")
 const PRESS := .65
 const RELEASE := .30
 var prop := Prop.new()
+var pack := preload("res://mods-unpacked/TableVR-Bootstrap/pack_action.gd").new()
 var rules := Rules.new()
 var guide := Guide.new()
 var handoff := Handoff.new()
@@ -31,6 +32,9 @@ var hover_ids := [0,0]
 var direct := [false,false]
 var hover_at := [Vector3.INF,Vector3.INF]
 var hover_names := ["",""]
+var hover_branches := [null,null]
+var pointer_card := false
+var held_name := ""
 var hint_side := 1
 var pass_ready := 0.0
 var units := 1.0
@@ -38,6 +42,7 @@ var waiting := ""
 var wait_elapsed := 0.0
 var pickup := AudioStreamPlayer.new()
 var set_down: AudioStream
+var decision_pose := preload("res://mods-unpacked/TableVR-Bootstrap/decision_pose.gd").new()
 var support := false
 var support_follow := false
 var passing := false
@@ -58,8 +63,9 @@ func mount(ray: Node, rig: XROrigin3D, settings: RefCounted, feedback: Node) -> 
 	haptics = feedback
 	units = XRServer.world_scale
 	add_child(prop)
+	add_child(pack)
 	add_child(guide)
-	guide.mount(units)
+	guide.mount(units, manager)
 	add_child(pickup)
 	pickup.volume_db = -10.0
 	pickup.bus = manager.itemInteraction.speaker_pickup.bus
@@ -109,6 +115,8 @@ func _acquire(side: int, hit: Dictionary, branch: Node) -> bool:
 	kind = item
 	held = branch
 	held_body = hit.collider
+	guide.read_item(branch,Rules.LABELS[item])
+	held_name = guide.localized
 	_start_grasp()
 	touch.cancel()
 	hover_ids.fill(0)
@@ -132,6 +140,7 @@ func _start_grasp() -> void:
 	hand.hold_index = .18 if kind == "shotgun" else .51
 	var frame := prop.grip_frame(hand).orthonormalized()
 	rules.begin(kind, frame, prop.contact / units)
+	if kind == "cigarettes": pack.start_pack(prop,side_held)
 	passing = false
 	pass_ready = 0
 
@@ -144,10 +153,13 @@ func _pass_item(delta: float) -> bool:
 		armed[next] = false
 		passing = false
 		pass_ready = 0
+		prop.relax_dial()
 		other.hold_curl = -1
 		return false
 	var grip := other.get_float(&"grip")
-	var close := _palm(next).distance_to(prop.contact) < (.19 if passing else .136) * units
+	var position_other := _palm(next)
+	var close := position_other.distance_to(prop.contact) < (.19 if passing else .136) * units
+	if prop.dial: close = close or position_other.distance_to(prop.dial.global_position) < (.235 if passing else .174)*units
 	if grip <= RELEASE:
 		armed[next] = true
 		passing = false
@@ -155,15 +167,18 @@ func _pass_item(delta: float) -> bool:
 		armed[next] = false
 		if prop.pull >= 1.0 and close:
 			passing = true
+			if prop.dial: prop.start_dial(other)
 			haptics.hand_cue(next,&"touch")
 	if not close: passing = false
 	pass_ready = pass_ready + minf(.035,delta) if (close and armed[next] and prop.pull >= 1.0) else 0.0
 	if not passing:
+		prop.relax_dial()
 		other.hold_curl = -1
 		return false
 	other.hold_curl = Prop.POSES[kind][2]
 	other.hold_index = .51
 	if hands[side_held].get_float(&"grip") <= RELEASE:
+		prop.relax_dial()
 		hands[side_held].hold_curl = -1
 		side_held = next
 		prop.pass_to(next)
@@ -173,8 +188,17 @@ func _pass_item(delta: float) -> bool:
 		haptics.hand_cue(next,&"grasp")
 	else:
 		var desk: Transform3D = prefs.seat(station.desk,units)
-		guide.present(desk,head.global_position,Rules.LABELS[kind],"RELEASE FIRST HAND TO PASS",0,true,prefs.values.hints)
 		rules.trigger_armed = false
+		if prop.dial:
+			var progress := prop.turn_dial(other)
+			var mark := floori(progress * 3)
+			if mark > prop.clicks:
+				prop.clicks = mark
+				haptics.hand_cue(next,&"detent")
+			guide.present(desk,head.global_position,held_name,"TWIST THE DIAL",progress,progress >= 1.,prefs.values.hints)
+			if progress >= 1.: _commit()
+		else:
+			guide.present(desk,head.global_position,held_name,"RELEASE FIRST HAND TO PASS",0,true,prefs.values.hints)
 	return true
 
 func _draw_item(side: int, hit: Dictionary, branch: Node) -> bool:
@@ -228,6 +252,7 @@ func _place_item(delta: float) -> void:
 		_drop(true)
 
 func _drop(soft: bool) -> void:
+	if pack.active: pack.clear()
 	if not soft:
 		set_down = null
 		returning_side = -1
@@ -244,6 +269,7 @@ func _drop(soft: bool) -> void:
 	side_held = -1
 	held = null
 	held_body = null
+	decision_pose.reset(hands)
 	support = false
 	passing = false
 	kind = ""
@@ -253,8 +279,8 @@ func _drop(soft: bool) -> void:
 	tracked.fill(false)
 
 func cancel() -> void:
-	_drop(false)
 	_release_support()
+	_drop(false)
 	handoff.clear(prop,hands)
 	if prop.returning or mask_time > 0: prop.clear()
 	mask_time = 0
@@ -272,7 +298,8 @@ func _confirm_body(body: StaticBody3D, branch: Node) -> bool:
 		var hit: Dictionary = touch._ray(center + Vector3.UP * .4 * units, center)
 		if hit.get("collider") != body:
 			hit = touch._ray(center, center + Vector3.UP * .03 * units)
-		if hit.get("collider") == body and pointer.commit_near(hit,branch,side_held):
+		var user := 1-side_held if pack.drawn else side_held
+		if hit.get("collider") == body and pointer.commit_near(hit,branch,user):
 			return true
 	return false
 
@@ -283,18 +310,22 @@ func _commit() -> void:
 	if kind == "shotgun":
 		# The original pickup activates two decision colliders. Their new
 		# physics layers may not be visible until the next physics step.
+		decision_pose.capture(prop,hands,side_held)
 		waiting = rules.choice
 		wait_elapsed = 0.0
 		guide.hide()
 		return
 	handoff.begin(manager,kind,side_held,prop)
+	if pack.active:
+		pack.commit(handoff.actor,head,hands)
+		if not pack.committed: pack.clear()
 	_finish()
 
 func _finish() -> void:
 	set_down = null
 	if handoff.side < 0: hands[side_held].hold_curl = -1
 	support_follow = support and handoff.side >= 0
-	if not support_follow: hands[1-side_held].hold_curl = -1
+	if not support_follow and not pack.drawn: hands[1-side_held].hold_curl = -1
 	dealing = false
 	slot = null
 	side_held = -1
@@ -338,8 +369,8 @@ func _follow(delta: float) -> void:
 		cancel()
 		return
 	prop.follow(hand,delta)
-	if kind not in ["shotgun","adrenaline"] and _pass_item(delta): return
-	if hand.get_float(&"grip") <= RELEASE:
+	if not pack.active and kind not in ["shotgun","adrenaline"] and _pass_item(delta): return
+	if hand.get_float(&"grip") <= RELEASE and not pack.drawn:
 		_drop(true)
 		return
 	var other := hands[1-side_held]
@@ -355,14 +386,20 @@ func _follow(delta: float) -> void:
 	if prop.pull < 1:
 		rules.trigger_armed = false
 		return
-	rules.step(kind,pose,prop.contact/units,eye,off,desk,trigger,delta)
+	if not pack.drawn:
+		rules.step(kind,pose,prop.contact/units,eye,off,desk,trigger,delta)
+	if pack.active:
+		if pack.preview(delta,prop,hands,off*units,head.global_transform.orthonormalized(),rules,haptics):
+			_drop(true)
+			return
+		pack.present(head)
 	if rules.beat: haptics.hand_cue(side_held,&"stroke" if kind == "handsaw" else &"settle")
 	desk.origin *= units
 	var target := rules.target * units if rules.target.is_finite() else Vector3.INF
 	var prompt := rules.prompt
 	if pass_ready >= .16 and rules.progress <= 0.0:
-		prompt = "SQUEEZE OTHER GRIP TO PASS"
-	guide.present(desk,head.global_position,rules.label,prompt,rules.progress,rules.ready,prefs.values.hints or kind == "shotgun",target)
+		prompt = "GRIP THE DIAL TO TURN" if prop.dial else "SQUEEZE OTHER GRIP TO PASS"
+	guide.present(desk,head.global_position,rules.label if kind == "shotgun" else held_name,prompt,rules.progress,rules.ready,prefs.values.hints or kind == "shotgun",target)
 	if rules.confirmed: _commit()
 
 func _support(off: Vector3) -> void:
@@ -370,32 +407,27 @@ func _support(off: Vector3) -> void:
 	if not off.is_finite():
 		second.hold_curl = -1
 		support = false
+		decision_pose.supported = false
 		armed[1-side_held] = false
 		return
 	var axis := prop.global_transform.basis.y.normalized()
 	var offset := off - prop.contact / units
-	var along := offset.dot(axis)
-	var can_support := along > .12 and along < .49 and offset.slide(axis).length() < (.22 if support else .11)
 	var grab := second.get_float(&"grip")
-	if not can_support or grab <= RELEASE:
+	var fresh: bool = grab >= PRESS and armed[1-side_held]
+	if grab <= RELEASE:
+		armed[1-side_held] = true
 		support = false
-		second.hold_curl = -1
-		if grab >= PRESS: armed[1-side_held] = false
-	elif support or (grab >= PRESS and armed[1-side_held]):
-		if not support: haptics.hand_cue(1-side_held,&"grasp")
-		support = true
+	elif fresh:
 		armed[1-side_held] = false
+		if not support and decision_pose.can_join(axis,offset,prop.contact/units,head.global_position/units):
+			support = true
+			haptics.hand_cue(1-side_held,&"grasp")
+	if support:
 		second.hold_curl = .70
-		_orient_support(axis,offset)
-	if grab <= RELEASE: armed[1-side_held] = true
-
-func _orient_support(axis: Vector3, offset: Vector3) -> void:
-	if offset.length_squared() < .0004 or offset.dot(axis) <= 0.0: return
-	var turn := Basis(Quaternion(axis,offset.normalized()))
-	var frame := prop.global_transform
-	frame.origin = prop.contact + turn * (frame.origin - prop.contact)
-	frame.basis = turn * frame.basis
-	prop.global_transform = frame
+		prop.global_transform = decision_pose.orient(prop.global_transform,prop.contact,offset)
+	else:
+		second.hold_curl = -1
+		decision_pose.supported = false
 
 func _release_support() -> void:
 	if support_follow and handoff.side >= 0 and is_instance_valid(hands[1-handoff.side]):
@@ -408,26 +440,46 @@ func present() -> bool:
 	var side := side_held if side_held >= 0 else handoff.side
 	if side < 0: return false
 	var hand := hands[side]
-	if not prop.visible or not hand.get_has_tracking_data() or (handoff.side >= 0 and handoff.releasing):
+	if not prop.visible or not hand.get_has_tracking_data():
 		return true
-	prop.follow(hand,0)
-	if support or support_follow:
+	if decision_pose.locked:
+		var blend := smoothstep(0,1,handoff.blend) if handoff.side >= 0 and handoff.releasing else 0.0
+		decision_pose.present(prop,hands,blend)
+		return true
+	if handoff.side >= 0 and handoff.releasing: return true
+	if not pack.released and pack.put_away <= 0: prop.follow(hand,0)
+	if pack.active: pack.present(head)
+	if support:
 		var other := hands[1-side]
 		if other.get_has_tracking_data() and other.get_float(&"grip") > RELEASE:
-			_orient_support(prop.global_transform.basis.y.normalized(),(_palm(1-side) - prop.contact) / units)
+			prop.global_transform = decision_pose.orient(prop.global_transform,prop.contact,(_palm(1-side) - prop.contact) / units)
 	return true
 
+func pointer_hover(branch: Node) -> void:
+	if not station.table_locked or not touch._allowed(branch) or branch.interactionAlias not in ["item","shotgun"]: return
+	if guide.visible and not pointer_card: return
+	guide.read_item(branch,Rules.LABELS.get(_name(branch),""))
+	if not guide.description: return
+	pointer_card = true
+	guide.present(station.desk,head.global_position,guide.localized,"",-1,false,true,Vector3.INF,guide.description)
+
 func tick(delta: float) -> bool:
+	if pointer_card:
+		pointer_card = false
+		guide.hide()
 	if not prefs.values.full or not station.table_locked:
 		if side_held >= 0 or prop.returning or mask_time > 0 or handoff.side >= 0 or guide.visible or tracked.has(true): cancel()
 		return false
 	if handoff.side >= 0:
-		var done: bool = handoff.advance(delta,prop,hands) or manager.cursor.cursor_visible
+		var done: bool = pack.advance(delta,handoff,hands,prop,head) if pack.committed else handoff.advance(delta,prop,hands)
+		done = done or manager.cursor.cursor_visible
 		if support_follow:
 			var second := hands[1-handoff.side]
 			if done or handoff.releasing or not second.get_has_tracking_data() or second.get_float(&"grip") <= RELEASE:
 				_release_support()
 		if done:
+			if pack.active: pack.clear()
+			decision_pose.reset(hands)
 			handoff.clear(prop,hands)
 		return true
 	if mask_time > 0:
@@ -487,6 +539,7 @@ func tick(delta: float) -> bool:
 			return true
 		if not prefs.values.hints: continue
 		hover_at[side] = hit.position
+		hover_branches[side] = branch
 		hover_names[side] = Rules.LABELS.get(_name(branch),"DRAW ITEM")
 		# Prefer actual contact or an intentional partial squeeze. A small
 		# bias keeps the receipt steady when both hands rest over the table.
@@ -505,7 +558,8 @@ func _show_hover() -> void:
 	if hover_ids[0] == hover_ids[1]:
 		prompt = "HOLD EITHER GRIP"
 		other = Vector3.INF
-	guide.present(station.desk,head.global_position,hover_names[hint_side],prompt,-1,false,true,hover_at[hint_side])
+	guide.read_item(hover_branches[hint_side],hover_names[hint_side])
+	guide.present(station.desk,head.global_position,guide.localized,prompt,-1,false,true,hover_at[hint_side],guide.description)
 	var left_ray: Transform3D = hands[0].global_transform * hands[0].get("index_ray")
 	var beam: bool = hover_at[0].is_finite() and not direct[0] and prefs.values.beam
 	guide.second(other,left_ray,beam)

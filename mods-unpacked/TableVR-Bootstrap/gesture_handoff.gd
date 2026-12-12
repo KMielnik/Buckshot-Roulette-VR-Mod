@@ -51,7 +51,7 @@ func begin(manager: Node, item: String, hand: int, prop: Node3D) -> void:
 				mesh.layers = 0
 
 func on_feedback(cue: StringName) -> void:
-	if side >= 0 and kind == "shotgun" and cue in [&"shot",&"dry_fire"]:
+	if side >= 0 and kind == "shotgun" and cue in [&"shot",&"dry_fire",&"hit"]:
 		responded = true
 
 func advance(delta: float, prop: Node3D, hands: Array[XRController3D]) -> bool:
@@ -62,7 +62,9 @@ func advance(delta: float, prop: Node3D, hands: Array[XRController3D]) -> bool:
 	var down := hand.get_float(&"grip") > .30
 	var complete := false
 	if kind == "shotgun":
-		complete = responded or clock > 2.95 or not down
+		# Follow the native response, including the player-hit cue. Releasing
+		# a grip cannot cancel a choice that the dispatcher already accepted.
+		complete = responded or clock > 4.25
 	elif TARGETS.has(kind) and is_instance_valid(target):
 		var cue: Array = TARGETS[kind]
 		if actor.current_animation == cue[0]:
@@ -71,6 +73,8 @@ func advance(delta: float, prop: Node3D, hands: Array[XRController3D]) -> bool:
 				if not animated:
 					prop.use_actor(tracked_parts,target)
 					animated = true
+				if kind == "inverter":
+					prop.actor_offset = prop.dial_angle*(1.0-smoothstep(0,.70,actor.current_animation_position))
 				prop.animate(tracked_parts,target)
 			complete = actor.current_animation_position >= cue[2] - .19
 		elif started or clock > 1.25:
@@ -84,7 +88,7 @@ func advance(delta: float, prop: Node3D, hands: Array[XRController3D]) -> bool:
 		from = prop.global_transform
 		hand.set("hold_curl",-1.0)
 	if not releasing:
-		prop.follow(hand,delta)
+		if kind != "shotgun": prop.follow(hand,delta)
 		return false
 	blend = minf(1,blend + delta / .19)
 	var t := smoothstep(0,1,blend)

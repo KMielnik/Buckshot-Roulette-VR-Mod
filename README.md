@@ -6,7 +6,7 @@ Walk out of the bathroom, kick the doors open and take your place opposite the D
 
 Requires **Buckshot Roulette 2.2.0.6 on Steam for Windows** and a PC OpenXR runtime. Single player is immersive. Multiplayer uses an experimental virtual screen.
 
-**Build status** — This branch describes the 1.2.0 candidate. The latest published ZIP may have fewer features. Previous versions were played on Quest 3 over Virtual Desktop. The new gestures and graphics changes have offline retail coverage and still need a headset pass. [Compatibility and troubleshooting](docs/compatibility.md).
+**Build status** — This branch describes the 1.2.1 candidate. The published ZIP may have fewer features. Quest 3 testing over Virtual Desktop includes a complete 1.2.0 run. Changes in 1.2.1 have been tested with simulated controllers on the retail game and need a headset pass. [Compatibility and troubleshooting](docs/compatibility.md).
 
 ## Install
 
@@ -22,7 +22,7 @@ Setup uses the PowerShell included with Windows and needs internet access. Allow
 
 **Pointer** is the default. The right index ray and trigger cover the whole game. Poke the waiver keys or open the cash case by hand when you like.
 
-For **Full**, open **Left Menu → Play style** during a single-player game and choose **Full**. Hold either side grip near an item or point at it and squeeze to bring it to your hand. Follow the hint above the table. Release early to put an unused item back. You can still use the right pointer. See the [gesture guide](docs/install.md#full-interactions) for all nine items, passing and placing.
+Select **VR Options → Play style → Full** on the title screen, or switch with **Left Menu → Play style** in single player. Hold either side grip near an item or point at it and squeeze to bring it to your hand. One card shows the original description and a gesture hint. You can draw a cigarette with your free hand or turn the inverter dial with both controllers. Release early to put an unused item back. You can still use the right pointer. See the [gesture guide](docs/install.md#full-interactions) for all nine items, passing and placing.
 
 ## Controls
 
@@ -32,9 +32,9 @@ For **Full**, open **Left Menu → Play style** during a single-player game and 
 | Walk before reaching the table | **Left stick**. Move close to each door to kick it open. Walk farther into the room to glide to the desk. |
 | Turn | **Right stick** for smooth turning or a 15°, 30° or 45° snap. At the table, look and lean physically. |
 | Sign the waiver | Click with the pointer or poke a key with **either index finger**. You can hold the side grip while poking. Withdraw before pressing again. |
-| Cash case | The case slides within reach. Squeeze either side grip over a latch or click it. The right grip can also operate a latch at pointer distance. Squeezing both latches together works too. The lid opens automatically. |
+| Cash case | Touch either clasp with an index finger or palm. Grip and pointer also work. Open them separately or together. The lid opens automatically. |
 | Final defeat | Aim at the door and pull the right trigger. After the transition, release and point at Retry or Exit, then pull again. |
-| Continue after winning | Pull the **right trigger** when the score prompt appears. |
+| Continue after winning | Pull the **right trigger** at the score prompt. Release it and let the game return to the title. A first win shows the unlock first. |
 | Pause | **Left Menu / Options** button. With an Index controller profile, **left-stick click** also works. Point and click to resume, recenter, adjust VR settings, return to the title or quit. |
 
 The original game decides when actions are allowed. While cuffed, move either wrist a little to hear and feel the restraint. Bring it back before trying again. The ending follows the case pan, then holds a steady seat and score panel in the car. Head tracking stays active throughout.
@@ -47,7 +47,7 @@ The original lobby and match appear on a virtual screen centered in front of you
 
 ## Settings and support
 
-Open **Pause → Options** during single player. Choose **Seat**, **Movement**, **Haptic feedback**, **Display** or **Controls**. Click the left or right half of a row to decrease or increase a value. **Recenter now** aligns the view to your current head position and resumes play. Comfort fade replaces the forced glide and pan with covered cuts. Smooth turn defaults to 75°/s and adjusts from 30°/s to 180°/s. You can also tune text, beam visibility, dust, touch, hints and optional aim assistance.
+Open **VR Options** on the title screen or **Pause → Options** in single player. Choose **Seat**, **Movement**, **Haptic feedback**, **Display** or **Controls**. Click the left or right half of a row to decrease or increase a value. **Recenter now** aligns the view to your current head position and resumes play. Comfort fade replaces the forced glide and pan with covered cuts. Smooth turn defaults to 75°/s and adjusts from 30°/s to 180°/s. You can also tune text, beam visibility, dust, touch, hints and optional aim assistance.
 
 Poke a keypad or CRT button with either index finger. Squeeze near the waiver, pill bottle or item dispenser to use it. The pointer remains available.
 

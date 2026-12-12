@@ -1,12 +1,11 @@
 extends Node3D
 
-# The small receipt stays in the room. No head-locked HUD or per-frame
-# viewport capture. The progress underline is measured in world space.
-const FONT := "res://fonts/fake receipt.otf"
+const Card := preload("res://mods-unpacked/TableVR-Bootstrap/item_card.gd")
 const AMBER := Color("#ffc67d")
-const READY := Color("#9ff0d1")
-var title := Label3D.new()
-var detail := Label3D.new()
+const READY := Color("#f4e3a8")
+const PANEL_WIDTH := .645
+var card := Card.new()
+var surface := SubViewport.new()
 var backing := MeshInstance3D.new()
 var fill := MeshInstance3D.new()
 var glow := MeshInstance3D.new()
@@ -14,27 +13,31 @@ var other_ring := MeshInstance3D.new()
 var left_beam := MeshInstance3D.new()
 var text_scale := 1.0
 var units := 1.0
-var font: Font
+var native_title: Label
+var native_detail: Label
+var cached_id := 0
+var cached_indicator: Node
+var localized := ""
+var description := ""
 
-func mount(scale_factor: float) -> void:
+func mount(scale_factor: float, manager: Node) -> void:
 	top_level = true
 	units = scale_factor
-	_board(backing,Vector2(.570,.111),Color(.035,.035,.026,.92),0)
-	_board(fill,Vector2(.525,.0045),AMBER,2)
-	fill.position.y = -.046 * units
-	if ResourceLoader.exists(FONT): font = load(FONT)
-	for label in [title,detail]:
-		label.font_size = 42
-		label.modulate = AMBER if label == title else Color("#f1e7d2")
-		if font: label.font = font
-		label.pixel_size = (.00070 if label == title else .00062) * units
-		label.position = Vector3(0,.019 if label == title else -.017,.002)*units
-		label.outline_size = 3
-		label.no_depth_test = true
-		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		label.render_priority = 6
-		label.outline_render_priority = 5
-		add_child(label)
+	surface.size = Card.PIXELS
+	surface.disable_3d = true
+	surface.transparent_bg = true
+	surface.gui_disable_input = true
+	surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(surface)
+	surface.add_child(card)
+	var info := manager.get_node_or_null("../description manager")
+	if info and info.uiArray.size() == 4:
+		native_title = info.uiArray[1]
+		native_detail = info.uiArray[3]
+		card.native_font = native_detail.get_theme_font(&"font")
+	_board(backing,Vector2(PANEL_WIDTH,PANEL_WIDTH*Card.PIXELS.y/Card.PIXELS.x),Color.WHITE,0)
+	backing.mesh.material.albedo_texture = surface.get_texture()
+	_board(fill,Vector2(.59,.005),AMBER,2)
 	var ring := TorusMesh.new()
 	ring.inner_radius = .023 * units
 	ring.outer_radius = .026 * units
@@ -88,26 +91,47 @@ func _board(node: MeshInstance3D, size: Vector2, color: Color, layer: int) -> vo
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 
-func present(desk: Transform3D, head: Vector3, name_text: String, hint: String, amount: float, good: bool, show_card: bool, target := Vector3.INF) -> void:
+# Use only the selected branch's own indicator. The right-hand desktop
+# hover may still refer to a different object, or to the previous frame.
+func read_item(branch: Node, fallback: String) -> void:
+	var id := branch.get_instance_id() if is_instance_valid(branch) else 0
+	if cached_id != id:
+		cached_id = id
+		cached_indicator = null
+		if id:
+			var parent := branch.get_parent()
+			for child in parent.get_children():
+				if child.has_method("BeginPickup") and child.get("collider") == parent:
+					cached_indicator = child
+					break
+	localized = fallback
+	description = ""
+	if not is_instance_valid(cached_indicator) or not is_instance_valid(native_title) or not is_instance_valid(native_detail): return
+	if cached_indicator.interactionInvalid or not cached_indicator.interactionAllowed: return
+	localized = native_title.tr(cached_indicator.itemName).replace("\n"," ").strip_edges()
+	description = native_detail.tr(cached_indicator.itemDescription).replace("\n"," ").strip_edges()
+	if not localized: localized = fallback
+	if description == cached_indicator.itemDescription and description.ends_with(" DESC"): description = ""
+
+func present(desk: Transform3D, head: Vector3, name_text: String, hint: String, amount: float, good: bool, show_card: bool, target := Vector3.INF, info := "") -> void:
 	show()
 	clear_second()
 	var color := READY if good else AMBER
-	var anchor := desk * (Vector3(0,-.304,-1.16) * units)
+	# Keep the short in-hand prompt below the Dealer's face and leave
+	# enough clearance for the separate timed-choice countdown.
+	var anchor := desk * (Vector3(0,-.309 if info or amount < 0 else -.262,-1.16) * units)
 	if anchor.distance_to(head) > .05 * units:
 		global_transform = Transform3D(Basis.IDENTITY,anchor).looking_at(anchor + (anchor - head))
-	# The card scales with the text preference. The markers are top-level,
-	# so they always indicate the actual contact point in the room.
+	# The top-level markers continue to point at the exact physical contact.
 	scale = Vector3.ONE * text_scale
-	title.visible = show_card
-	detail.visible = show_card
 	backing.visible = show_card
-	if title.text != name_text: title.text = name_text
-	if title.modulate != color: title.modulate = color
-	if detail.text != hint: detail.text = hint
+	if show_card and card.typeset(name_text,hint,info,good):
+		surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+		fill.position.y = -(.5 * card.height_px - 15) * PANEL_WIDTH * units / Card.PIXELS.x
 	fill.visible = show_card and amount > 0
 	if fill.visible:
 		fill.scale.x = clampf(amount,.01,1)
-		fill.position.x = -.2625 * units * (1.0 - fill.scale.x)
+		fill.position.x = -.295 * units * (1.0 - fill.scale.x)
 		if fill.mesh.material.albedo_color != color: fill.mesh.material.albedo_color = color
 	glow.visible = target.is_finite()
 	if glow.visible:

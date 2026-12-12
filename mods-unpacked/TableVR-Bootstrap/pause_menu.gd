@@ -6,6 +6,7 @@ signal tick(press: bool)
 const Card := preload("res://mods-unpacked/TableVR-Bootstrap/pause_card.gd")
 const WIDTH := 1.056
 const HEIGHT := .864
+const TITLE_KEYS := ["full", "Controls", "Seat", "Movement", "Haptic feedback", "Display", "Back"]
 const PAGES := {
 	"": ["Resume", "full", "Options", "Recenter now", "Main menu", "Quit to desktop"],
 	"Options": ["volume", "Seat", "Movement", "Haptic feedback", "Display", "Controls", "Back"],
@@ -53,6 +54,8 @@ var keys: Array = []
 var dot: MeshInstance3D
 var rig: XROrigin3D
 var exit_manager: Node
+var at_title := false
+var title_manager: Node
 var had_focus := false
 var surface: SubViewport
 var card: Card
@@ -122,6 +125,15 @@ func _refresh() -> void:
 	keys = PAGES[page].duplicate()
 	card.title = page.to_upper() if page else "PAUSED"
 	card.footer = "SESSION ONLY    /    SAVE FAILED" if save_failed else NOTES[page]
+	if at_title:
+		if page.is_empty():
+			keys = TITLE_KEYS.duplicate()
+			card.title = "VR OPTIONS"
+			if not save_failed: card.footer = "FULL ADDS GRIP GESTURES    /    POINTER STAYS AVAILABLE"
+		elif page == "Seat":
+			keys.erase("Recenter now")
+		elif page == "Controls":
+			keys.erase("full")
 	card.entries = []
 	for key in keys:
 		if TITLES.has(key): card.entries.append([TITLES[key].to_upper(), _value(key)])
@@ -144,12 +156,15 @@ func _place() -> void:
 
 func show_pause() -> void:
 	if opened: return
-	pause_tree = get_tree()
-	previous_pause = pause_tree.paused
-	previous_speed = Engine.time_scale
-	get_tree().paused = true
-	# Process-always timers also need to stop. Tracking still uses real time.
-	Engine.time_scale = 0.0
+	if at_title:
+		if not _can_open_title(): return
+	else:
+		pause_tree = get_tree()
+		previous_pause = pause_tree.paused
+		previous_speed = Engine.time_scale
+		get_tree().paused = true
+		# Process-always timers also need to stop. Tracking still uses real time.
+		Engine.time_scale = 0.0
 	opened = true
 	page = ""
 	_reset_selection()
@@ -163,8 +178,9 @@ func close_pause() -> void:
 	opened = false
 	hide()
 	_reset_selection()
-	Engine.time_scale = previous_speed
-	if is_instance_valid(pause_tree): pause_tree.paused = previous_pause
+	if is_instance_valid(pause_tree):
+		Engine.time_scale = previous_speed
+		pause_tree.paused = previous_pause
 	pause_tree = null
 	print("[TableVR] pause closed")
 
@@ -175,7 +191,11 @@ func _reset_selection() -> void:
 	pressed_row = -1
 	dot.hide()
 
+func _can_open_title() -> bool:
+	return is_instance_valid(title_manager) and not title_manager.viewing_intro and title_manager.currentScreen in ["main","sub options"] and title_manager.buttons[0].isActive and title_manager.animator_intro.current_animation != "snap"
+
 func update(focus: bool) -> void:
+	if at_title and opened and not _can_open_title(): close_pause()
 	var left: XRController3D = rig.get_node("LeftGlove")
 	var device := XRServer.get_tracker(&"left_hand")
 	var alternate := device != null and device.profile.contains("index_controller") and left.is_button_pressed(&"primary_click")
@@ -259,7 +279,10 @@ func _activate(row: int) -> void:
 			amount = clampf(snappedf(amount + .10 * press_direction, .10), 0, 1)
 			AudioServer.set_bus_volume_db(0, linear_to_db(amount))
 		"Back":
-			page = "" if page in ["Options","Main menu","Quit to desktop"] else "Options"
+			if at_title and page.is_empty():
+				close_pause()
+				return
+			page = "" if at_title or page in ["Options","Main menu","Quit to desktop"] else "Options"
 			hovered = -1
 		_:
 			if PAGES.has(key):

@@ -113,13 +113,21 @@ func _build_bones(properties: Dictionary, skin: Skin) -> bool:
 			if bend_axis.is_zero_approx():
 				return false
 			curls.append({"index": index, "rest": get_bone_pose_rotation(index),
-				"axis": axes.inverse() * bend_axis, "trigger": joint in INDEX, "thumb": joint in THUMB})
+				"axis": axes.inverse() * bend_axis, "trigger": joint in INDEX, "middle": joint in ["Bone.011","Bone.012","Bone.013"], "thumb": joint in THUMB})
 	return true
 
 
-func set_curl(trigger: float, squeeze: float) -> void:
+# Measure from the two animated fingertips rather than the controller.
+func finger_gap() -> Vector3:
+	var a := get_bone_global_pose(find_bone("Bone.010")).origin
+	var b := get_bone_global_pose(find_bone("Bone.013")).origin
+	return to_global((a + b) * .5)
+
+
+func set_curl(trigger: float, squeeze: float, pinching := false) -> void:
 	for joint in curls:
 		var degrees := lerpf(10.0, 62.0, trigger if joint.trigger else squeeze)
+		if pinching and (joint.trigger or joint.middle): degrees = 12.0 if joint.trigger else 15.0
 		if joint.thumb:
 			degrees = lerpf(12.0, 32.0, squeeze)
 		var rest: Quaternion = joint.rest

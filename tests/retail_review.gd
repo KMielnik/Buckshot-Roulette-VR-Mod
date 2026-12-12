@@ -78,7 +78,12 @@ func _start() -> void:
 	elif desktop_test: await _check_desktop()
 
 func _inject_menu() -> void:
-	if not is_instance_valid(mod.pause_menu) or mod.pause_menu is Picker: return
+	# Keep the real title panel (and its VR Options signal) after Continue.
+	# Right-stick click can still bring the review table back from there.
+	if not is_instance_valid(mod.pause_menu) or mod.pause_menu.at_title:
+		menu = null
+		return
+	if mod.pause_menu is Picker: return
 	var old: Node = mod.pause_menu
 	var exit_manager: Node = old.exit_manager
 	old.close_pause()
@@ -219,7 +224,7 @@ func _process(delta: float) -> void:
 		shortcut_ready = true
 	elif shortcut_ready:
 		shortcut_ready = false
-		if not outside:
+		if not outside and is_instance_valid(menu) and menu == mod.pause_menu:
 			if not menu.opened or menu.section.is_empty(): menu.picker()
 			else: menu.close_pause()
 		else: _home()
@@ -409,6 +414,8 @@ func _check_all() -> void:
 			"Car and score":
 				ok = mod.finale.in_car() and mod.finale.panel.visible and mod.finale.ending.waitingForInput
 				_check(mod.finale.ending.label_array[0].get_child(2).text == "6", "score uses the native panel")
+				if ok and OS.get_user_data_dir().get_file() == "BuckshotVR-QA-xr-review":
+					await _return_to_picker()
 			"Bathroom walk":
 				ok = not mod.view_station.table_locked
 				var next: Environment = table.manager.brief.ending.pp.environment
@@ -426,6 +433,24 @@ func _check_all() -> void:
 	print("REVIEW_QA failures=",failed)
 	get_tree().quit(failed)
 
+
+func _return_to_picker() -> void:
+	controllers[1].set_input(&"trigger_click",true)
+	for i in 1450:
+		await get_tree().process_frame
+		if is_instance_valid(mod.pause_menu) and mod.pause_menu.at_title: break
+	controllers[1].set_input(&"trigger_click",false)
+	for i in 12: await get_tree().process_frame
+	var title: bool = is_instance_valid(mod.pause_menu) and mod.pause_menu.at_title and not is_instance_valid(menu)
+	_check(title,"Continue retains the real title VR options in private review")
+	if not title: return
+	controllers[1].set_input(&"primary_click",true)
+	for i in 4: await get_tree().process_frame
+	controllers[1].set_input(&"primary_click",false)
+	for i in 900:
+		if not changing: break
+		await get_tree().process_frame
+	_check(is_instance_valid(menu) and menu.opened and menu.section == "Quick review" and active == "Stocked table","right stick returns from the title to a working scenario picker")
 
 func _both_latches() -> void:
 	var brief: Node = table.manager.brief
@@ -469,6 +494,7 @@ func _choice(branches: Array, tag: String) -> void:
 		if tag == "bottle": eye.look_at(point/branches.size())
 		else: eye.look_at(mod.world_pointer.choices.global_position)
 		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(output.path_join(tag+".png"))
 		eye.basis = Basis.IDENTITY
 
@@ -477,7 +503,7 @@ func _choose(index: int, direct: bool) -> void:
 	if not is_instance_valid(panel) or not panel.visible: return
 	var side := 0 if direct else 1
 	var glove: Node = mod.rig.get_node("RightGlove" if side else "LeftGlove")
-	var at: Vector3 = panel.buttons[index].position
+	var at: Vector3 = panel.button_center(index)
 	var count := 0
 	if direct:
 		# Pause with an index resting on the button. Slight drift on

@@ -1,6 +1,7 @@
 extends MeshInstance3D
 
 signal feedback(kind: StringName)
+signal options_requested
 
 const PIXELS := Vector2i(960, 540)
 const WIDTH := 1.56
@@ -17,6 +18,9 @@ var last_pixel := OUTSIDE
 var pressed := false
 var sending_pointer_input := false
 var surface: SubViewport
+var added_buttons: Array[Button] = []
+var shifted: Array = []
+var menu_manager: Node
 
 
 func mount(ui: Node, camera: Camera3D, right: XRController3D) -> void:
@@ -74,6 +78,73 @@ func mount(ui: Node, camera: Camera3D, right: XRController3D) -> void:
 				button.mouse_entered.connect(_menu_hover.bind(logic))
 				logic.is_pressed.connect(_menu_accept)
 	print("[TableVR] menu panel mounted ", original_layers.size(), " canvas items")
+
+
+# Add one row using the installed typeface and spacing. Keep the labels
+# and hit areas of the native rows paired, including after a locale change.
+func add_options(manager: Node) -> void:
+	menu_manager = manager
+	_add_row(manager.parent_main,"button_credits",["button_credits","true button_credits","button_exit","true button_exit"])
+	_add_row(manager.parent_suboptions,"button_return",["button_return","true button_exit sub options"])
+
+
+func _add_row(parent: Control, template_name: String, below: Array) -> void:
+	var source := parent.get_node_or_null(template_name) as Label
+	if not source: return
+	for name in below:
+		if not parent.get_node_or_null(name) is Control: return
+	var button := Button.new()
+	button.name = "TableVROptions"
+	button.focus_mode = Control.FOCUS_NONE
+	button.flat = true
+	for state in ["normal","hover","pressed","focus","disabled","hover_pressed"]:
+		button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	button.visibility_layer = PANEL_LAYER
+	parent.add_child(button)
+	# The original 39 px text lines overlap. Use an independent 22 px
+	# click region so the bottom of one row cannot steal the next.
+	button.size = Vector2(188,22)
+	button.position = source.position + source.size * .5 - button.size * .5 + Vector2(0,2)
+	var label := Label.new()
+	label.visibility_layer = PANEL_LAYER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override(&"font",source.get_theme_font(&"font"))
+	label.add_theme_font_size_override(&"font_size",source.get_theme_font_size(&"font_size"))
+	label.add_theme_color_override(&"font_shadow_color",Color.BLACK)
+	label.auto_translate = false
+	label.text = "VR OPTIONS"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.modulate = Color("#f5e1c0")
+	button.add_child(label)
+	label.size = Vector2(244,source.size.y)
+	label.pivot_offset = label.size * .5
+	label.scale = source.scale
+	label.position = (button.size - label.size) * .5 - Vector2(0,2)
+	button.mouse_entered.connect(_options_hover.bind(label))
+	button.mouse_exited.connect(func(): label.modulate = Color("#f5e1c0"))
+	button.pressed.connect(_options_press)
+	added_buttons.append(button)
+	for name in below:
+		var row := parent.get_node(name) as Control
+		shifted.append([row,row.position])
+		row.position.y += 26
+
+
+func _options_hover(label: Label) -> void:
+	label.modulate = Color("#d58953")
+	if not sending_pointer_input or not is_instance_valid(menu_manager): return
+	feedback.emit(&"hover")
+	var sound: Node = menu_manager.buttons[1].speaker_hover
+	if sound: sound.play()
+
+
+func _options_press() -> void:
+	if not sending_pointer_input or not is_instance_valid(menu_manager): return
+	feedback.emit(&"key")
+	var sound: Node = menu_manager.buttons[1].speaker_press
+	if sound: sound.play()
+	options_requested.emit()
 
 
 func update_pointer(active: bool) -> void:
@@ -149,7 +220,23 @@ func _release_canvas() -> void:
 		surface.world_2d = World2D.new()
 
 
-func unmount() -> void:
+func unmount(leaving_scene := false) -> void:
+	if leaving_scene:
+		if is_instance_valid(root_view): root_view.canvas_cull_mask = original_mask
+		if is_instance_valid(hand) and hand.select_changed.is_connected(_on_select):
+			hand.select_changed.disconnect(_on_select)
+		# Native controls and the injected rows are being deleted together.
+		# Don't move them, simulate mouse events or request a new layout here.
+		return
+	for button in added_buttons:
+		if is_instance_valid(button):
+			button.hide()
+			button.queue_free()
+	added_buttons.clear()
+	for entry in shifted:
+		if is_instance_valid(entry[0]): entry[0].position = entry[1]
+	shifted.clear()
+	menu_manager = null
 	if is_instance_valid(hand) and hand.select_changed.is_connected(_on_select):
 		hand.select_changed.disconnect(_on_select)
 	if is_instance_valid(root_view):

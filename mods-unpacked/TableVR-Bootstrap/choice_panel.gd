@@ -7,11 +7,7 @@ const WIDTH := .182
 const HEIGHT := .081
 const CENTRE := .105
 const ROW := -.052
-const PAPER := Color("#ebdab7")
-const INK := Color("#151711")
-const FOCUS := Color("#eeae66")
-const AMBER := Color("#ca824e")
-const RUST := Color("#934432")
+const Card := preload("res://mods-unpacked/TableVR-Bootstrap/choice_card.gd")
 var pointer: Node
 var touch: Node
 var head: Camera3D
@@ -21,17 +17,14 @@ var units := 1.0
 var mode := ""
 var pairs: Dictionary
 var prompts: Dictionary
-var buttons: Array[MeshInstance3D] = []
-var names: Array[Label3D] = []
-var question: Label3D
-var detail: Label3D
+var surface: SubViewport
+var card: Card
 var dot: MeshInstance3D
 var hover := -1
 var armed := false
 var poke_armed := [false,false]
 var previous := [Vector3.INF,Vector3.INF]
 var targets := {}
-var print_font: Font
 
 func mount(ray: Node, eye: Camera3D) -> bool:
 	pointer = ray
@@ -58,19 +51,25 @@ func mount(ray: Node, eye: Camera3D) -> bool:
 			for point in points: bounds = bounds.expand(point)
 			targets[branch] = [shape,bounds.get_center(),bounds.size.length()]
 	prompts = {"pills":title,"warning":subtitle,"double":rounds.ui_doubleornothing,"yes":yes,"no":no}
-	print_font = title.get_theme_font(&"font")
 	units = XRServer.world_scale
 	top_level = true
 	hide()
-	_quad(Vector2(.461,.260),Vector3.ZERO,INK,0)
-	_quad(Vector2(.434,.002),Vector3(0,.117,.001),AMBER,1)
-	_quad(Vector2(.434,.002),Vector3(0,-.116,.001),RUST,1)
-	question = _label(Vector3(0,.074,.002),.030)
-	detail = _label(Vector3(0,.021,.002),.018)
-	for x in [-CENTRE,CENTRE]:
-		var at := Vector3(x,ROW,.003)
-		buttons.append(_quad(Vector2(WIDTH,HEIGHT),at,Color("#423929"),1))
-		names.append(_label(at+Vector3.BACK*.002,.026))
+	surface = SubViewport.new()
+	surface.size = Card.PIXELS
+	surface.disable_3d = true
+	surface.gui_disable_input = true
+	surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(surface)
+	card = Card.new()
+	card.native_font = title.get_theme_font(&"font")
+	surface.add_child(card)
+	for i in 2:
+		var center := button_center(i)
+		var point := Vector2(Card.PIXELS)*.5 + Vector2(center.x,-center.y)*Card.PER_METRE
+		var key_size := Vector2(WIDTH,HEIGHT)*Card.PER_METRE
+		card.keys.append(Rect2(point-key_size*.5,key_size))
+	var backing := _quad(Vector2(Card.PIXELS)/Card.PER_METRE,Vector3.ZERO,Color.WHITE,0)
+	backing.mesh.material.albedo_texture = surface.get_texture()
 	dot = _quad(Vector2(.008,.008),Vector3.ZERO,Color("#a3ffff"),6)
 	return true
 
@@ -91,24 +90,8 @@ func _quad(size: Vector2, at: Vector3, color: Color, priority: int) -> MeshInsta
 	add_child(node)
 	return node
 
-func _label(at: Vector3, height: float) -> Label3D:
-	var label := Label3D.new()
-	label.font = print_font
-	label.font_size = 56
-	label.pixel_size = height / label.font_size
-	label.position = at
-	label.no_depth_test = true
-	label.modulate = PAPER
-	label.render_priority = 8
-	label.outline_size = 0
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(label)
-	return label
-
-func _fit(label: Label3D, source: String, width: float) -> void:
-	label.text = source.replace("\n"," ").strip_edges()
-	var span := print_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size).x * label.pixel_size
-	label.scale = Vector3.ONE * minf(1.0,width / maxf(.001,span))
+func button_center(index: int) -> Vector3:
+	return Vector3(CENTRE if index else -CENTRE,ROW,.003)
 
 func _place(key: String) -> void:
 	mode = key
@@ -116,12 +99,10 @@ func _place(key: String) -> void:
 	var yaw := Basis(Vector3.UP,atan2(z.x,z.z))
 	global_transform = Transform3D((yaw * Basis(Vector3.RIGHT,-.31)).scaled(Vector3.ONE*units),
 		head.global_position + yaw * Vector3(0,-.168,-.485) * units)
-	_fit(question,tr(prompts[mode].text),.412)
-	var line: String = tr(prompts.warning.text) if mode == "pills" else "$ " + str(rounds.ui_score.text)
-	_fit(detail,line,.409)
-	detail.modulate = AMBER
-	_fit(names[0],tr(prompts.yes.text),.148)
-	_fit(names[1],tr(prompts.no.text),.148)
+	card.question = tr(prompts[mode].text).replace("\n"," ").strip_edges()
+	card.is_score = mode == "double"
+	card.detail = "$ " + str(rounds.ui_score.text) if card.is_score else tr(prompts.warning.text).replace("\n"," ").strip_edges()
+	card.answers.assign([tr(prompts.yes.text),tr(prompts.no.text)])
 	_focus(-1)
 	dot.hide()
 	show()
@@ -136,9 +117,9 @@ func reset() -> void:
 
 func _focus(index: int) -> void:
 	hover = index
-	for i in 2:
-		buttons[i].mesh.material.albedo_color = FOCUS if i == index else Color("#423929")
-		names[i].modulate = INK if i == index else PAPER
+	card.hover = index
+	card.queue_redraw()
+	surface.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _index(at: Vector3) -> int:
 	if absf(at.y - ROW) > HEIGHT*.5 or absf(absf(at.x)-CENTRE) > WIDTH*.5: return -1
@@ -210,7 +191,7 @@ func tick() -> bool:
 		if direction.z < -.0001 and at.z > 0:
 			var point := at + direction * (-at.z/direction.z)
 			index = _index(point)
-			if absf(point.x) <= .23 and absf(point.y) <= .13:
+			if absf(point.x) <= .5*Card.PIXELS.x/Card.PER_METRE and absf(point.y) <= .5*Card.PIXELS.y/Card.PER_METRE:
 				dot.position = Vector3(point.x,point.y,.009)
 				dot.show()
 		if not pointer.hand.held and not request: armed = true

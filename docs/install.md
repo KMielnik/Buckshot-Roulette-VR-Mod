@@ -39,7 +39,7 @@ Reinstalling the same release verifies its files. If verification reports modifi
 
 ## Settings
 
-Open **Pause → Options** in single player. Aim at the left or right half of a setting and click to decrease or increase it. Changes persist in the mod profile's `tablevr.cfg`. Volume lasts for this session.
+Choose **VR Options** on the main menu or inside the game's Options. **Left Menu** is a shortcut at the title. In single player use **Pause → Options**. Aim at the left or right half of a setting and click to decrease or increase it. Changes persist in the mod profile's `tablevr.cfg`. Volume lasts for this session.
 
 | Page | Controls |
 |---|---|
@@ -49,11 +49,11 @@ Open **Pause → Options** in single player. Aim at the left or right half of a 
 | Display | Resize text, toggle the pointer beam, table dust and the glow around the multiplayer screen. |
 | Controls | Choose Pointer or Full. Toggle gesture hints, near touch and small-target assistance. Assistance is off by default. |
 
-Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The default seat is 2 cm lower and 3 cm farther back than in 1.1. The case slides toward that seat automatically. Squeeze a grip over each clasp or point and use the right trigger. After final defeat use the door, then point and click Retry or Exit.
+Look straight ahead and choose **Recenter now** from Pause to return to your chosen seat. The default seat is 2 cm lower and 3 cm farther back than in 1.1. The motor and case slide toward that seat together. With Near touch on, touch either metal clasp with an index finger or palm. Side grip and the right pointer also work. After the payout, press the right trigger at the prompt. The game fades, shows the unlock the first time and returns to the title. After final defeat use the door, then point and click Retry or Exit.
 
 ## Full interactions
 
-In single player open **Left Menu → Play style → Full**. You can switch back to **Pointer** at any time. Both styles keep the right trigger pointer, fingertip keys and grip-operated case latches. **Near touch** controls the optional direct contacts. **Gesture hints** controls the table prompts.
+Choose **VR Options → Play style → Full** on the title screen or **Left Menu → Play style → Full** in single player. You can switch back to **Pointer** at any time. Both styles keep the right trigger pointer, fingertip keys and case latches. **Near touch** controls direct contacts. The item card combines the game's localized description with a short instruction. Turn off **Gesture hints** to keep just the description when pointing.
 
 1. Bring a hand near an available item, or point at it with that hand. Hold the **side grip** until the item arrives.
 2. Follow the prompt below. For an easier seated reach, hold the item still for a moment, then press that hand's trigger to use it. A game target choice always requires a separate confirmation.
@@ -66,16 +66,16 @@ In single player open **Left Menu → Play style → Full**. You can switch back
 | Handsaw | Sweep through the guide ring and back. Either direction can start the gesture. |
 | Handcuffs | Offer them across the table toward the marker. |
 | Burner phone | Lift beside either ear and listen. |
-| Inverter | Turn your wrist after lifting. |
-| Cigarettes | Raise the pack toward your face. |
+| Inverter | Turn your wrist after lifting, or hold the body steady, grip the dial with the other hand and twist. Feel the clicks as it turns. |
+| Cigarettes | Lift the pack as before, or flick the lid open and squeeze the other grip near the top to draw one. You can relax the pack hand. Lift the other hand toward your face or tap its trigger. Release before use to cancel. |
 | Expired medicine | Turn the pack face down. |
 | Adrenaline | Bring it near the opposite tracked wrist. Choose an available item before the countdown ends. |
 
-- **Pass an item** by bringing your free hand close, squeezing that grip and releasing the first one. Adrenaline uses the second wrist for its own gesture.
+- **Pass an item** by bringing your free hand close, squeezing that grip and releasing the first one. The pack uses the second grip to draw one. Adrenaline uses the second wrist for its own gesture.
 - **Draw and place** by holding the dispenser grip and releasing over a free square. If you miss, select the square with the pointer. The game owns the draw.
-- **Target choice** uses the game's two options. Wait for the intended label to settle, then confirm with a fresh trigger press. Release before confirming to cancel.
+- **Target choice** uses the game's two options. Wait for the intended label to settle, then confirm with a fresh trigger press. Release before confirming to cancel. Both one- and two-controller gestures work. The displayed pose stays with the confirmed selection until the game responds. Your head always tracks normally.
 - **Cuffed hands** stay against the rail. A small tug replays the original rattle. Return to rest to reset it.
-- **Cash case** accepts both grips at once or one latch at a time. The lid opens when both release.
+- **Cash case** opens when both clasps release. Touch them separately or together, or use the right pointer.
 - **Bathroom pills and Double or Nothing** use the game's choices. Point at the panel or tap a choice with either index finger. Withdraw before pressing again.
 
 Keep the controllers clear of your face and each other. The gestures register before contact. A quick way to recover from a tracking interruption is to release both grips and triggers, then try again.

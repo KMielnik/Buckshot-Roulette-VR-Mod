@@ -107,15 +107,23 @@ func _run() -> void:
 	t.set_input(&"trigger_click",true)
 	mod._process(.01)
 	check(not ending.waitingForInput and not ending.isActive, "fresh index trigger runs original ending exit")
+	var retired_in_black := false
 	var saw_unlock := false
 	for tick in 1200:
 		await get_tree().process_frame
 		if not is_instance_valid(scene) or get_tree().current_scene != scene: break
 		mod._process(1./90.)
-		if finale.surface.canvas_cull_mask == finale.UNLOCK_LAYER and ending.unlocker.ui.visible_characters != 0 and not ending.unlocker.ui.text.is_empty():
+		if finale.score_retired and not finale.shared_canvas and not finale.panel.visible and ending.viewblocker.color.a > .99: retired_in_black = true
+		if finale.surface.canvas_cull_mask == finale.UNLOCK_LAYER and not finale.unlock_retired and ending.unlocker.ui.visible_characters != 0 and not ending.unlocker.ui.text.is_empty():
 			saw_unlock = finale.panel.visible and finale.panel.mesh.material.render_priority > mod.player_impact.cover.render_priority
+	check(retired_in_black,"score detaches from the audio world under the native exit fade")
 	check(saw_unlock, "first win shows the native unlock text above the black exit fade")
 	check(not is_instance_valid(scene) or get_tree().current_scene != scene, "native ending completes the scene transition")
+	for i in 12:
+		await get_tree().process_frame
+		mod._process(1./90.)
+	check(is_instance_valid(mod.menu_panel) and get_tree().current_scene.scene_file_path == mod.MENU and not is_instance_valid(mod.finale), "first win fully remounts the main menu")
+	t.set_input(&"trigger_click",false)
 	XRServer.remove_tracker(t)
 	print("FINALE_QA failures=",failures)
 	get_tree().quit(0 if failures == 0 else 1)

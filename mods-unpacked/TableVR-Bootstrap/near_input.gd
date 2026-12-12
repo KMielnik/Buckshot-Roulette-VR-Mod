@@ -12,6 +12,10 @@ var grip_armed := [false, false]
 var enabled_touch := true
 var previous_tip := [Vector3.ZERO, Vector3.ZERO]
 var have_tip := [false, false]
+var prior_palm := [Vector3.ZERO, Vector3.ZERO]
+var clasp_meshes: Array[MeshInstance3D] = []
+var clasp_branches: Array[Node] = []
+var case_manager: Node
 var key_contact := [false, false]
 var contact_position := [Vector3.ZERO, Vector3.ZERO]
 
@@ -20,6 +24,14 @@ func mount(world_pointer: Node, rig: XROrigin3D, view_station: RefCounted) -> vo
 	pointer = world_pointer
 	station = view_station
 	hands.assign([rig.get_node("LeftGlove"), rig.get_node("RightGlove")])
+	var brief: Node = pointer.manager.get("brief")
+	if not brief: return
+	var left := brief.anim_latchL.get_parent() as MeshInstance3D if brief.anim_latchL else null
+	var right := brief.anim_latchR.get_parent() as MeshInstance3D if brief.anim_latchR else null
+	if left and right and brief.intbranch_L and brief.intbranch_R:
+		case_manager = brief
+		clasp_meshes.assign([left,right])
+		clasp_branches.assign([brief.intbranch_L,brief.intbranch_R])
 
 
 func cancel() -> void:
@@ -41,6 +53,7 @@ func tick(enabled: bool) -> bool:
 			have_tip[side] = false
 			key_contact[side] = false
 			continue
+		var used_hand := false
 		var squeeze := hand.get_float(&"grip")
 		if squeeze <= GRIP_RELEASE:
 			grip_armed[side] = true
@@ -50,10 +63,20 @@ func tick(enabled: bool) -> bool:
 			if (not consumed or not first_latch.is_empty()) and not pointer.hand.held:
 				var pressed := _latch(side, first_latch)
 				if not pressed.is_empty():
+					used_hand = true
 					consumed = true
 					if pressed in ["latch left", "latch right"]: first_latch = pressed
 		var tip: Vector3 = hand.global_transform * hand.index_ray.origin
-		var can_poke: bool = not consumed and hand.get_float(&"trigger") < 0.35 and not pointer.hand.held
+		var palm: Vector3 = hand.global_transform * (Vector3(-.037 if side else .037,-.036,-.006) * XRServer.world_scale)
+		var free: bool = hand.get_float(&"trigger") < .35 and not pointer.hand.held
+		if free and not used_hand and have_tip[side] and (not consumed or not first_latch.is_empty()) \
+				and is_instance_valid(case_manager) and case_manager.parent_machine.visible:
+			var touched := _touch_clasp(side,tip,palm,first_latch)
+			if not touched.is_empty():
+				first_latch = touched
+				consumed = true
+		prior_palm[side] = palm
+		var can_poke := not consumed and free
 		consumed = _poke(tip, can_poke, side) or consumed
 	return consumed
 
@@ -104,6 +127,36 @@ func assist_hit(pose: Transform3D, direct: Dictionary) -> Dictionary:
 		choice = target
 		best = hit
 	return best
+
+
+# The tabletop hitboxes include empty space behind the brass clasps.
+# Sweep the visible hardware first, then re-query the actual game body.
+# A resting hand on tracking recovery, a teleport or a disabled latch
+# cannot be interpreted as a fresh contact.
+func _enters(box: AABB, start: Vector3, end: Vector3, radius: float, limit: float) -> bool:
+	var travel := start.distance_squared_to(end)
+	if travel < .0000001 or travel > limit * limit: return false
+	var expanded := box.grow(radius)
+	return not expanded.has_point(start) and (expanded.has_point(end) or expanded.intersects_segment(start,end) != null)
+
+
+func _touch_clasp(side: int, tip: Vector3, palm: Vector3, first: String) -> String:
+	var units := XRServer.world_scale
+	for i in clasp_branches.size():
+		var branch := clasp_branches[i]
+		var mesh := clasp_meshes[i]
+		if not _allowed(branch) or branch.interactionAlias == first or not is_instance_valid(mesh) or not mesh.is_visible_in_tree(): continue
+		var box: AABB = mesh.global_transform * mesh.get_aabb()
+		var limit := MAX_POKE_STEP_METRES * units
+		if not _enters(box,previous_tip[side],tip,.014 * units,limit) \
+				and not _enters(box,prior_palm[side],palm,.027 * units,limit): continue
+		var at: Vector3 = branch.get_parent().global_position
+		var hit := _ray(station.desk.origin,at)
+		if _branch(hit) != branch:
+			hit = _ray(at + station.desk.basis.z * units * .105,at - station.desk.basis.z * units * .05)
+		if _branch(hit) == branch and pointer.commit_near(hit,branch,side):
+			return branch.interactionAlias
+	return ""
 
 
 func _latch(side: int, first_latch: String) -> String:

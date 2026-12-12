@@ -37,6 +37,6 @@ Movement uses the profile's primary stick or trackpad. Grip actions require a sq
 - Layouts and asset references are pinned to Steam 2.2.0.6. Later updates and modified game files are rejected by the installer.
 - Other mods, other stores, localization combinations and every endless-mode edge case have not been exhaustively tested.
 
-The 1.2.0 candidate adds a second play style and changes the seat, loading, menu, feedback and multiplayer presentation. Automation covers these changes on the retail executable with simulated trackers. Physical comfort, tracking, audio and the new haptic patterns need a Quest pass. New VR prompts are in English. A short frame hold can remain when the next scene attaches. See [loading measurements](testing.md#loading-measurements).
+The 1.2.0 candidate was played through on Quest 3. The 1.2.1 revision changes two-hand selection, item gestures, case delivery, title settings, effects and the return from the car. Tests use the retail executable with simulated trackers. The reported post-win crash needs a repeat check on Quest. A successful desktop return cannot confirm a headset fix. New VR prompts are in English. A short frame hold can remain when the next scene attaches. See [loading measurements](testing.md#loading-measurements).
 
 [Installation and troubleshooting](install.md) · [Testing details](testing.md)

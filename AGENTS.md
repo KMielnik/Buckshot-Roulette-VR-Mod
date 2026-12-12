@@ -19,7 +19,8 @@ Read README.md, CONTRIBUTING.md and docs/architecture.md before changing runtime
 - Near touch covers keypad and CRT pokes, the waiver, dispenser, pill bottle and case latches. Keep Pointer as the default. Full adds reversible grip previews. Both styles must reach the same native dispatcher. Only separate case clasps may commit as a pair.
 - Use tracked metres for motion rules. Cancel a preview on pause, missing tracking or scene loss. Keep the pointer available after cancellation. Verify grip, handoff and fallback in the retail hands suite.
 - Keep recordings, graphics caches and private previews outside Git. Only the test picker may stage local scenarios. Never load a test script or override Steam in the player build.
-- Keep pause and world input mutually exclusive. The first-time unlock UI must render above the ending fade.
+- Keep pause and world input mutually exclusive. Title VR Options must leave the game clock running. Item help belongs on one localized card.
+- Test car changes with both `--suite stereo --win first` and `--suite stereo --win repeat`. The unlock must appear above the fade. A held Continue must never activate the next scene. Release shared canvases before exit and avoid new GUI work during deletion.
 - Use Godot 4.1.1 APIs. Verify engine or game assumptions against pinned sources or local retail evidence before changing them.
 - Keep startup, unsupported-host and layout-failure logs useful. Avoid per-frame or per-trigger logging in production.
 

@@ -20,6 +20,7 @@ var resting_shell := Transform3D.IDENTITY
 var restrained := false
 var hold_curl := -1.0
 var hold_index := .4
+var pinching := false
 
 
 func _ready() -> void:
@@ -107,6 +108,18 @@ func rescale_for_scene(ratio: float) -> void:
 	wrist_in_grip *= ratio
 
 
+# Move only the visual hand. Controller tracking and all pointer poses
+# keep their real transforms throughout an accepted game animation.
+func pose_display(frame: Transform3D) -> void:
+	if not restrained:
+		shell.global_transform = frame * resting_shell
+
+
+func release_display() -> void:
+	if not restrained:
+		shell.transform = resting_shell
+
+
 func restrain_at(wrist: Vector3, fingers: Vector3) -> void:
 	if not restrained:
 		restrained = true
@@ -169,12 +182,24 @@ func _piece(parent: Node3D, rings: Array, mat: Material) -> MeshInstance3D:
 	return part
 
 
+func pinch(value: bool) -> void:
+	if pinching == value: return
+	pinching = value
+	last_trigger = -1.0
+	last_grip = -1.0
+
+
+func finger_gap() -> Vector3:
+	if retail_hand: return retail_hand.finger_gap()
+	return (tips[0].global_position + tips[1].global_position) * .5
+
+
 func _pose(index_pull: float, squeeze: float) -> void:
 	if retail_hand != null:
-		retail_hand.set_curl(index_pull, squeeze)
+		retail_hand.set_curl(index_pull, squeeze, pinching)
 		return
 	for i in range(4):
-		var curl := index_pull if i == 0 else squeeze
+		var curl := .09 if pinching and i < 2 else (index_pull if i == 0 else squeeze)
 		var rest := -6.0 if i == 0 else -12.0 - 3.0*i
 		knuckles[i].rotation.x = deg_to_rad(lerpf(rest, -68.0, curl))
 		tips[i].rotation.x = deg_to_rad(lerpf(rest, -76.0, curl))

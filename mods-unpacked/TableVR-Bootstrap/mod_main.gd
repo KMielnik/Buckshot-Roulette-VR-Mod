@@ -133,12 +133,15 @@ func _process(delta: float) -> void:
 		var station_frame: Transform3D = menu_panel.station if menu_panel is ScreenMode else base_camera.global_transform
 		var head: XRCamera3D = rig.get_node("Head")
 		var ready := focused and not needs_anchor
+		var settings_were_open := is_instance_valid(pause_menu) and pause_menu.opened
 		if is_instance_valid(pause_menu):
-			pause_menu.update(ready)
+			var leaving := is_instance_valid(finale) and finale.returning()
+			if leaving and pause_menu.opened: pause_menu.close_pause()
+			pause_menu.update(ready and not leaving)
 		var paused := is_instance_valid(pause_menu) and pause_menu.opened
 		var playing := ready and not paused
 		if is_instance_valid(finale):
-			if view_station.table_locked: finale.deliver_case(prefs.seat(view_station.desk, view_station.units), view_station.units)
+			if view_station.table_locked: finale.deliver_case()
 			if finale.open_if_ready(playing): haptics.cue(&"case")
 		var ending := is_instance_valid(finale) and finale.active
 		if is_instance_valid(comfort):
@@ -232,6 +235,8 @@ func _process(delta: float) -> void:
 			rig.get_node("Right/Direction").hide()
 		if is_instance_valid(menu_panel):
 			if menu_panel is ScreenMode: menu_panel.update_screen(playing)
+			elif is_instance_valid(pause_menu) and pause_menu.at_title:
+				if paused or settings_were_open: menu_panel.visible = not paused
 			menu_panel.update_pointer(playing)
 		if is_instance_valid(world_pointer):
 			if is_instance_valid(afterlife):
@@ -331,13 +336,7 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			finale = null
 		var exit_node := camera.get_node_or_null("dialogue UI/hold to exit label/hold to exit")
 		if exit_node != null and exit_node.has_method("ExitGame"):
-			pause_menu = PauseMenu.new()
-			rig.add_child(pause_menu)
-			pause_menu.prefs = prefs
-			pause_menu.mount(rig, exit_node)
-			pause_menu.recenter.connect(_recenter)
-			pause_menu.changed.connect(_settings)
-			pause_menu.tick.connect(haptics.menu_tick)
+			_mount_settings(exit_node)
 		cuffs = Cuffs.new()
 		rig.add_child(cuffs)
 		if not cuffs.mount(scene, rig):
@@ -421,6 +420,7 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			print("[TableVR] player impact layout unavailable")
 		else:
 			player_impact.player_hit.connect(haptics.cue.bind(&"hit"))
+			player_impact.player_hit.connect(full.handoff.on_feedback.bind(&"hit"))
 			player_impact.revived.connect(haptics.cue.bind(&"revival"))
 			player_impact.heartbeat.connect(haptics.heartbeat)
 	elif scene.scene_file_path == HEAVEN:
@@ -462,6 +462,11 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 			if not loader.active: warm_path = MAIN
 			# The two buttons share the same transition clip and duration.
 			if menu != null and menu.buttons.size() > 22:
+				_mount_settings(null)
+				pause_menu.at_title = true
+				pause_menu.title_manager = menu
+				menu_panel.add_options(menu)
+				menu_panel.options_requested.connect(pause_menu.show_pause)
 				_watch_transition(menu.buttons[0].is_pressed, _destination.bind(MAIN))
 				_watch_transition(menu.buttons[22].is_pressed, _destination.bind(MP_SCENES[0]))
 			menu_intro = scene.get_node_or_null("animator_intro")
@@ -475,8 +480,8 @@ func _attach(scene: Node, camera: Camera3D) -> void:
 	needs_anchor = true
 	# The rig is the last scene child and leaves before native UI/cameras.
 	# Release captured GUI state while those original nodes are still in-tree.
-	rig.tree_exiting.connect(_detach)
-	scene.tree_exiting.connect(_detach)
+	rig.tree_exiting.connect(_scene_exiting)
+	scene.tree_exiting.connect(_scene_exiting)
 	print("[TableVR] rig attached ", scene.scene_file_path)
 
 
@@ -505,11 +510,23 @@ func _calibrate(head: XRCamera3D) -> void:
 	turn_shift = Vector3.ZERO
 
 
+func _mount_settings(exit_node: Node) -> void:
+	pause_menu = PauseMenu.new()
+	rig.add_child(pause_menu)
+	pause_menu.prefs = prefs
+	pause_menu.mount(rig, exit_node)
+	pause_menu.recenter.connect(_recenter)
+	pause_menu.changed.connect(_settings)
+	pause_menu.tick.connect(haptics.menu_tick)
+
+
 func _settings(key: String) -> void:
 	haptics.impacts = prefs.values.impacts / 100.0
 	haptics.actions = prefs.values.actions / 100.0
 	if key in ["actions","impacts"] and focused: haptics.preview(key == "impacts")
 	if view_station != null and is_instance_valid(world_pointer):
+		if is_instance_valid(finale) and key in ["","reach","height","Reset seat"]:
+			finale.prepare_delivery(prefs.seat(view_station.desk,view_station.units),view_station.units)
 		view_station.speed = prefs.values.speed / 100.0
 		view_station.comfort_cut = prefs.values.fade
 		world_pointer.near_input.enabled_touch = prefs.values.touch
@@ -517,7 +534,7 @@ func _settings(key: String) -> void:
 		if is_instance_valid(world_pointer.full_input):
 			world_pointer.full_input.guide.text_scale = prefs.values.text / 100.0
 		if is_instance_valid(table_text):
-			for label in [table_text.dialogue, table_text.description, table_text.timer]:
+			for label in [table_text.dialogue, table_text.timer]:
 				label.pixel_size = .00088 * view_station.units * prefs.values.text / 100.0
 	if key == "turn": snap_ready = false
 
@@ -590,7 +607,11 @@ func _begin_session() -> void:
 	_request_anchor()
 
 
-func _detach() -> void:
+func _scene_exiting() -> void:
+	_detach(true)
+
+
+func _detach(leaving_scene := false) -> void:
 	if not is_instance_valid(viewport):
 		return
 	for hook in transition_hooks:
@@ -601,7 +622,7 @@ func _detach() -> void:
 	if is_instance_valid(pause_menu):
 		pause_menu.close_pause()
 	pause_menu = null
-	if is_instance_valid(finale): finale.unmount()
+	if is_instance_valid(finale): finale.unmount(leaving_scene)
 	finale = null
 	ending_calibrated = false
 	if is_instance_valid(action_feedback): action_feedback.unmount()
@@ -621,7 +642,7 @@ func _detach() -> void:
 		menu_bullets = null
 	if is_instance_valid(menu_panel):
 		if menu_panel is ScreenMode: base_camera = menu_panel.desktop
-		menu_panel.unmount()
+		menu_panel.unmount(leaving_scene)
 		menu_panel = null
 	if is_instance_valid(world_pointer):
 		world_pointer.unmount()
@@ -647,16 +668,16 @@ func _detach() -> void:
 		view_station.unbind()
 	XRServer.world_scale = saved_scale
 	viewport.use_xr = false
-	if is_instance_valid(base_camera) and base_camera.is_inside_tree():
+	if not leaving_scene and is_instance_valid(base_camera) and base_camera.is_inside_tree():
 		base_camera.make_current()
 	if is_instance_valid(rig):
-		if rig.tree_exiting.is_connected(_detach): rig.tree_exiting.disconnect(_detach)
+		if rig.tree_exiting.is_connected(_scene_exiting): rig.tree_exiting.disconnect(_scene_exiting)
 		var scene := rig.get_parent()
-		if is_instance_valid(scene) and scene.tree_exiting.is_connected(_detach):
-			scene.tree_exiting.disconnect(_detach)
+		if is_instance_valid(scene) and scene.tree_exiting.is_connected(_scene_exiting):
+			scene.tree_exiting.disconnect(_scene_exiting)
 		rig.get_node("Left").sample(false)
 		rig.get_node("Right").sample(false)
-		rig.queue_free()
+		if not leaving_scene: rig.queue_free()
 	rig = null
 	hall_light = null
 	stair_light = null

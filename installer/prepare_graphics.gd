@@ -15,8 +15,10 @@ const EFFECTS := {
 	"screen_mode": "LIGHT_SHADER",
 	"player_impact": "COVER_SHADER",
 	"table_air": "DUST_SHADER",
+	"pack_action": "EMBER_SHADER",
 	"comfort": "FADE_SHADER",
 	"finale": "GLYPH_SHADER",
+	"dealer_impact": ["FLUID_SHADER","MIST_SHADER"],
 }
 
 func _initialize() -> void:
@@ -75,13 +77,15 @@ func _effects() -> bool:
 	for key in EFFECTS:
 		var script := load(ROOT + key + ".gd") as GDScript
 		if script == null: return false
-		var code: String = script.get_script_constant_map().get(EFFECTS[key],"")
-		if code.is_empty(): return false
-		var shader := Shader.new()
-		shader.code = code
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		assets.append(material)
+		var names: Array = EFFECTS[key] if EFFECTS[key] is Array else [EFFECTS[key]]
+		for name in names:
+			var code: String = script.get_script_constant_map().get(name,"")
+			if code.is_empty(): return false
+			var shader := Shader.new()
+			shader.code = code
+			var material := ShaderMaterial.new()
+			material.shader = shader
+			assets.append(material)
 	var hand := load("res://multiplayer/instances/main hand instances/main_hand_instance_scene.tscn")
 	if hand: assets.append(hand)
 	return true

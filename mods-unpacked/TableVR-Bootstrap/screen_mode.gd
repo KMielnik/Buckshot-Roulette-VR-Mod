@@ -194,7 +194,7 @@ func _send_gui(event: InputEvent) -> void:
 	if is_instance_valid(desktop) and is_instance_valid(capture): _update_ray()
 	super._send_gui(event)
 
-func unmount() -> void:
+func unmount(leaving_scene := false) -> void:
 	if is_instance_valid(root_view):
 		root_view.audio_listener_enable_2d = old_2d
 	if menu_down and is_instance_valid(root_view): _menu_event(false)
@@ -213,5 +213,5 @@ func unmount() -> void:
 	for camera in old_process:
 		if is_instance_valid(camera): camera.set_process(old_process[camera])
 	old_process.clear()
-	super.unmount()
-	if is_instance_valid(desktop) and desktop.is_inside_tree(): desktop.make_current()
+	super.unmount(leaving_scene)
+	if not leaving_scene and is_instance_valid(desktop) and desktop.is_inside_tree(): desktop.make_current()

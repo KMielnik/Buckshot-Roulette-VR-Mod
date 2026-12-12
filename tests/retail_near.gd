@@ -44,15 +44,6 @@ func press_key(key: Node) -> void:
 	fingertip(position - Vector3.UP * 0.006 * units)
 
 
-func grip_latch(side: int, target: Node) -> void:
-	var hand: XRController3D = gestures.hands[side]
-	var palm := hand.global_position - hand.global_transform.basis.y.normalized() * 0.045 * units
-	hand.global_position += contact(target) + Vector3.UP * 0.018 * units - palm
-	for squeeze in [0.0, 1.0, 1.0]:
-		tracks[side].set_input(&"grip", squeeze)
-		gestures.tick(true)
-
-
 func _run() -> void:
 	mod = get_node("/root/ModLoader/TableVR-Bootstrap")
 	get_tree().change_scene_to_file(mod.MAIN)
@@ -105,10 +96,24 @@ func _run() -> void:
 	check(signature.fullstring == "a" and not keys["enter"].interactionAllowed, "enter calls the native signature")
 	var brief = pointer.manager.brief
 	var desk: Transform3D = mod.view_station.desk
+	var tray: Node3D = brief.intbranch_L.get_parent().get_parent()
+	var tray_offset := tray.transform
+	var rigid := true
+	var midway := false
+	var stock = mod.finale.original_library.get_animation(&"move to table")
+	var stop: Vector3 = stock.track_get_key_value(mod.finale.motion_track,mod.finale.last_key)
 	brief.MainRoutine()
 	for frame in 800:
 		await get_tree().process_frame
-		mod.finale.deliver_case(desk,units)
+		mod.finale.deliver_case()
+		rigid = rigid and tray.transform.is_equal_approx(tray_offset)
+		if brief.anim_machine.current_animation == "move to table" and absf(brief.anim_machine.current_animation_position - 3.) < .02:
+			var t: float = brief.anim_machine.current_animation_position / mod.finale.stop_at
+			var start: Vector3 = stock.track_get_key_value(mod.finale.motion_track,0)
+			var expected: Vector3 = start.lerp(stop,t) + t * mod.finale.tray_shift
+			midway = brief.parent_machine.position.distance_to(expected) < .02
+	check(midway and rigid, "carrier moves through the extension with invariant tray and clasp transforms")
+	check(mod.finale.original_stop.is_equal_approx(stop) and brief.parent_machine.position.distance_to(stop + mod.finale.tray_shift) < .01, "extends motor motion without mutating the shared animation")
 	await get_tree().physics_frame
 	var reach: Vector3 = desk.affine_inverse() * center(brief.intbranch_L) / units
 	check(absf(reach.z + .43) < .02, "latch depth is 43 cm from calibrated seat")
@@ -130,18 +135,41 @@ func _run() -> void:
 			break
 	check(assisted, "a small miss can acquire an isolated latch")
 	gestures.cancel()
-	grip_latch(0, brief.intbranch_L)
-	check(brief.latchRaisedL and not brief.latchRaisedR, "left grip opens only its latch")
-	grip_latch(1, brief.intbranch_R)
-	check(brief.latchRaisedL and brief.latchRaisedR, "right grip opens the second latch")
+	for side in 2: tracks[side].set_input(&"grip",0.)
+	var left: MeshInstance3D = brief.anim_latchL.get_parent()
+	var right: MeshInstance3D = brief.anim_latchR.get_parent()
+	var l := left.to_global(left.get_aabb().get_center())
+	var r := right.to_global(right.get_aabb().get_center())
+	var away := desk.basis.z * .13 * units
+	gestures.enabled_touch = false
+	fingertip(l+away,0)
+	fingertip(l,0)
+	gestures.enabled_touch = true
+	fingertip(l,0)
+	fingertip(l+Vector3.UP*.002*units,0)
+	check(not brief.latchRaisedL, "disabled touch and restoring a resting finger cannot open a clasp")
+	fingertip(l+away*3,0)
+	fingertip(l,0)
+	check(not brief.latchRaisedL, "tracking jump rejected")
+	fingertip(l+away,0)
+	fingertip(l,0)
+	check(brief.latchRaisedL and not brief.latchRaisedR, "left index opens only the visible clasp without a squeeze")
+	var hand := gestures.hands[1] as XRController3D
+	var palm: Vector3 = hand.global_transform * (Vector3(-.037,-.036,-.006) * units)
+	var finger: Vector3 = hand.global_transform * hand.index_ray.origin
+	var offset := finger - palm
+	fingertip(r+offset+away,1)
+	fingertip(r+offset,1)
+	check(brief.latchRaisedL and brief.latchRaisedR, "palm opens the second clasp with no pointer press")
 	for frame in 50:
 		await get_tree().process_frame
 	mod.finale.open_if_ready(true)
 	check(mod.finale.active and brief.anim_lid.current_animation == "open", "both latches open the case without another input")
-	var tray = mod.finale.tray
-	var home: Vector3 = mod.finale.tray_home
+	var motor: Node3D = brief.parent_machine
+	var home: Vector3 = mod.finale.original_stop
+	var original: AnimationLibrary = mod.finale.original_library
 	mod._detach()
-	check(tray.position.is_equal_approx(home), "detaching restores the unmodified tray")
+	check(motor.position.is_equal_approx(home) and brief.anim_machine.get_animation_library(&"") == original, "detaching restores the original machine position and animation library")
 	for tracker in tracks:
 		XRServer.remove_tracker(tracker)
 	print("NEAR_QA failures=", failures)

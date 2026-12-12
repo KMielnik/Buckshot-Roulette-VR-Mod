@@ -70,14 +70,16 @@ func _shoot_case(shell: String, hp: int, dealer_fires: bool) -> void:
 		_check(blank_seen and bursts == 0 and gun.roundManager.health_opponent == hp, "blank actually fired without dealer damage or blood")
 	else:
 		_check(bursts == 1 and anchored and gun.roundManager.health_opponent == hp - 1, "one spatial impact at the pre-recoil head on " + ("lethal self-shot" if dealer_fires else "player hit"))
-		var material: StandardMaterial3D = effect.multimesh.mesh.material
-		_check(effect.multimesh.mesh is SphereMesh and effect.multimesh.instance_count > 1 and not material.no_depth_test and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED, "opaque depth-tested 3D droplets")
+		var material := effect.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+		_check(effect.multimesh.mesh is ArrayMesh and effect.multimesh.instance_count >= 160 and material != null and not "depth_test_disabled" in material.shader.code,"irregular opaque filaments retain world depth")
+		_check(effect.cloud.visible and effect.cloud.multimesh.instance_count >= 20 and not "depth_test_disabled" in effect.mist.shader.code, "layered short-lived mist respects nearby geometry")
 		var start := effect.global_position
 		var parent := mod.rig as Node3D
 		var old_frame := parent.global_transform
 		parent.global_position += Vector3.UP
 		for i in range(4):
 			await get_tree().process_frame
+		_check(effect.fluid.get_shader_parameter("age") > 0 and effect.fluid.get_shader_parameter("age") == effect.mist.get_shader_parameter("age"), "mist and liquid use the same pause-aware clock")
 		_check(effect.global_position.is_equal_approx(start), "impact stays in the world while dealer and rig move")
 		parent.global_transform = old_frame
 		if dealer_fires:

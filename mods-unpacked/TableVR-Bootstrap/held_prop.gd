@@ -30,6 +30,13 @@ var returning := false
 var rejoin := 0.0
 var hand_side := 1
 var contact := Vector3.ZERO
+var dial: MeshInstance3D
+var dial_rest := Transform3D.IDENTITY
+var dial_reference := Basis.IDENTITY
+var last_relative := Basis.IDENTITY
+var dial_angle := 0.
+var clicks := 0
+var actor_offset := 0.
 
 func lift(root: Node3D, item: String, side: int, palm: Vector3) -> bool:
 	clear()
@@ -55,11 +62,23 @@ func lift(root: Node3D, item: String, side: int, palm: Vector3) -> bool:
 		return false
 	top_level = true
 	global_transform = start
+	if kind == "inverter":
+		dial = display_part("inverter dial")
+		if dial: dial_rest = dial.transform
 	pull = 0
 	travel = clampf((start * POSES[kind][0]).distance_to(palm) / units * .17, .075, .21)
 	returning = false
 	show()
 	return true
+
+func display_part(child: NodePath) -> MeshInstance3D:
+	if not is_instance_valid(source): return null
+	var original := source.get_node_or_null(child) as MeshInstance3D
+	if not original or not original.mesh: return null
+	for piece in copies:
+		if piece.mesh == original.mesh: return piece
+	return null
+
 
 func _copy(original: MeshInstance3D, local: Transform3D) -> void:
 	if pool.size() == copies.size():
@@ -93,6 +112,37 @@ func animate(pieces: Array, frame: Node3D) -> void:
 		copies[i].visible = is_instance_valid(original) and original.is_visible_in_tree()
 		if copies[i].visible: copies[i].transform = root * original.global_transform
 
+		# Let the native animation pick up a hand-turned dial from its last
+		# displayed angle. The game's blink and reset tracks stay authoritative.
+		if actor_offset != 0 and copies[i].visible and original.name == &"inverter dial":
+			copies[i].transform = copies[i].transform.rotated_local(Vector3.UP,actor_offset)
+
+func start_dial(hand: XRController3D) -> void:
+	dial_reference = global_transform.basis.orthonormalized().transposed()*hand.global_transform.basis.orthonormalized()
+	last_relative = dial_reference
+	clicks = 0
+
+func turn_dial(hand: XRController3D) -> float:
+	var relative := global_transform.basis.orthonormalized().transposed()*hand.global_transform.basis.orthonormalized()
+	# A discontinuity in a single tracking sample is not a deliberate turn.
+	# Require fresh travel from the new relative orientation.
+	if absf(relative.get_rotation_quaternion().dot(last_relative.get_rotation_quaternion())) < .925:
+		start_dial(hand)
+	last_relative = relative
+	var spin := (relative*dial_reference.transposed()).get_rotation_quaternion()
+	if spin.w < 0: spin = -spin
+	# Signed twist around the actual hinge. Translation, nodding the head,
+	# and turning both hands together cancel out of this measurement.
+	dial_angle = clampf(2.*atan2(spin.y,maxf(.001,spin.w)),-1.,1.)
+	dial.transform = dial_rest.rotated_local(Vector3.UP,dial_angle)
+	return clampf((absf(dial_angle)-.09)/.70,0.,1.)
+
+func relax_dial() -> void:
+	if not dial or is_zero_approx(dial_angle): return
+	dial_angle = 0.
+	dial.transform = dial_rest
+	clicks = 0
+
 func grip_frame(hand: XRController3D) -> Transform3D:
 	# Hand-local -Z is the thumb side and -Y continues through the knuckles.
 	var raw := hand.global_transform.orthonormalized()
@@ -117,7 +167,7 @@ func grip_frame(hand: XRController3D) -> Transform3D:
 			basis = Basis(-y,z,-basis.x)
 			if kind == "burner phone": offset.z -= .016
 		"cigarettes":
-			basis = Basis(-basis.x,z,y)
+			basis = Basis(basis.x,z,-y)
 		"handcuffs":
 			basis = Basis(basis.x,-z,y)
 	var result := Transform3D(basis.scaled(Vector3.ONE * float(POSES[kind][1])),raw * (offset * units))
@@ -164,6 +214,10 @@ func clear() -> void:
 		var original := instance_from_id(id) as MeshInstance3D
 		if original != null and original.layers == 0: original.layers = masks[id]
 	masks.clear()
+	dial = null
+	dial_angle = 0.
+	actor_offset = 0.
+	clicks = 0
 	for copy in copies:
 		copy.hide()
 	copies.clear()
